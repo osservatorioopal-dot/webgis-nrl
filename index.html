@@ -21,8 +21,10 @@
   <aside class="side" id="side">
     <nav class="tabs">
       <button data-tab="avanz" class="on">Avanzamento</button>
-      <button data-tab="ads">Aree di saggio</button>
+      <button data-tab="ads">AdS</button>
       <button data-tab="livelli">Livelli</button>
+      <button data-tab="query">Query</button>
+      <button data-tab="stampa">Stampa</button>
     </nav>
 
     <section class="tab on" id="tab-avanz">
@@ -62,9 +64,54 @@
     </section>
 
     <section class="tab" id="tab-livelli">
+      <h3>Livelli importati</h3>
+      <div id="impList"></div>
+      <label class="drop" id="impDrop">
+        <input type="file" id="impFile" multiple accept=".zip,.shp,.dbf,.prj,.cpg,.shx,.geojson,.json">
+        <b>Importa shapefile o GeoJSON</b>
+        <span>Uno .zip con lo shapefile, oppure .shp + .dbf + .prj selezionati insieme. Puoi anche trascinarli qui.</span>
+      </label>
+      <div class="note" id="impStato"></div>
+      <h3>Livelli del progetto</h3>
       <div id="layerList"></div>
       <h3>Mappa di base</h3>
       <div id="baseList"></div>
+    </section>
+
+    <section class="tab" id="tab-query">
+      <label class="fl">Livello da interrogare<select id="qLiv"></select></label>
+      <div id="qCond"></div>
+      <div class="qbar">
+        <button class="lnk" id="qAdd">+ Aggiungi condizione</button>
+        <select id="qLog" title="Come combinare le condizioni">
+          <option value="and">Tutte le condizioni (E)</option>
+          <option value="or">Almeno una (O)</option>
+        </select>
+      </div>
+      <label class="chk"><input type="checkbox" id="qVista"> Solo nell'area visibile della mappa</label>
+      <div class="btns"><button class="btn" id="qEsegui">Esegui query</button><button class="btn sec" id="qPulisci">Pulisci</button></div>
+      <div id="qRis"></div>
+    </section>
+
+    <section class="tab" id="tab-stampa">
+      <p class="note">Il layout usa la mappa di base e i livelli accesi in questo momento. In anteprima puoi spostare la mappa; la scala resta fissa.</p>
+      <label class="fl">Titolo<input type="text" id="pTit" value="Monitoraggio Natura 2000 – Gravine di Matera e Valle del Basento"></label>
+      <label class="fl">Sottotitolo / note<input type="text" id="pSub" value="Rilievi NRL – progetto BIORESTORE-MED"></label>
+      <div class="g2">
+        <label class="fl">Formato<select id="pFmt"><option>A4</option><option>A3</option><option>A2</option></select></label>
+        <label class="fl">Orientamento<select id="pOri"><option value="o">Orizzontale</option><option value="v">Verticale</option></select></label>
+      </div>
+      <div class="g2">
+        <label class="fl">Scala 1:<select id="pSca">
+          <option>1000</option><option>2000</option><option selected>5000</option><option>10000</option><option>25000</option>
+          <option>50000</option><option>100000</option><option>250000</option><option value="x">altra…</option></select></label>
+        <label class="fl" id="pScaXw" hidden>Scala personalizzata 1:<input type="number" id="pScaX" min="100" step="100" value="15000"></label>
+      </div>
+      <label class="fl">Centra su un'area di saggio <small>(vuoto = centro della mappa attuale)</small><input type="text" id="pAds" list="pAdsL" placeholder="es. GM-FRA-03"><datalist id="pAdsL"></datalist></label>
+      <label class="chk"><input type="checkbox" id="pLeg" checked> Legenda</label>
+      <label class="chk"><input type="checkbox" id="pCoo" checked> Coordinate dei vertici (UTM 33N)</label>
+      <label class="chk"><input type="checkbox" id="pEti" checked> Etichette delle AdS sempre visibili</label>
+      <div class="btns"><button class="btn" id="pApri">Apri il layout di stampa</button></div>
     </section>
   </aside>
 
@@ -89,7 +136,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="dati/layers.js"></script>
 <script src="dati/rilievi.js"></script>
-<script>window.NRL_SITO = { fotoBase: 'foto_app/' };</script>
+<script>window.NRL_SITO = { fotoBase: 'foto_app/', mini: true };</script>
 <script src="app.js"></script>
+<script src="strumenti.js"></script>
 </body>
 </html>

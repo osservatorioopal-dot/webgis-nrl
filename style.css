@@ -126,3 +126,85 @@ table.ind td small { color: var(--muted); display: block; font-size: 11.5px; lin
 .gal .nofoto { aspect-ratio: 1; border-radius: 4px; background: #e8efe9; border: 1px dashed #9db8a5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--accent); text-decoration: none; font-size: 12px; text-align: center; }
 .gal .nofoto b { font-size: 10px; color: #555; font-weight: 600; }
 .gal .nofoto:hover { background: #d9e8dd; }
+
+/* ---------- strumenti: schede, moduli ---------- */
+.tabs button { font-size: 12.5px; padding: 11px 2px; }
+.fl { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.fl input, .fl select { margin-top: 4px; }
+.fl small { font-weight: 400; }
+input[type=text], input[type=number], .qc input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; color: var(--ink); }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.chk { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: 13px; cursor: pointer; }
+.ib { background: none; border: 1px solid var(--line); border-radius: 5px; width: 28px; height: 28px; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; flex: none; }
+.ib:hover { color: var(--ink); border-color: #bbb; }
+.drop { display: block; border: 1.5px dashed #9db8a5; border-radius: 8px; padding: 12px; text-align: center; cursor: pointer; background: #f4f9f5; margin: 6px 0; }
+.drop.over { background: var(--accent-2); border-color: var(--accent); }
+.drop input { display: none; }
+.drop b { display: block; color: var(--accent); }
+.drop span { font-size: 12px; color: var(--muted); }
+.lyr.imp label { min-width: 0; }
+.lyr.imp .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyr.imp input[type=color] { width: 22px; height: 22px; padding: 0; border: 0; background: none; flex: none; cursor: pointer; }
+.qc { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 8px 0; padding: 8px; background: var(--bg); border-radius: 6px; }
+.qc .qv { grid-column: 1 / 2; }
+.qc .ib { justify-self: end; }
+.qc select, .qc input { font-size: 12.5px; padding: 6px 8px; }
+.qbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.qbar select { width: auto; font-size: 12px; padding: 5px; }
+.qsum { margin: 14px 0 4px; font-size: 13px; }
+.qsum b { font-size: 18px; }
+.list.ql li { grid-template-columns: 1fr; padding: 7px 6px; }
+table.pt { border-collapse: collapse; font-size: 12px; }
+table.pt td { padding: 2px 6px 2px 0; vertical-align: top; border-bottom: 1px solid #eee; }
+table.pt td:first-child { color: #666; white-space: nowrap; }
+
+/* ---------- layout di stampa ---------- */
+#printWrap { position: fixed; inset: 0; z-index: 3000; background: #5b625e; display: flex; flex-direction: column; }
+.pp-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.pp-tool .btn:first-of-type { margin-left: auto; }
+.pp-tool .pp-avv { flex-basis: 100%; }
+.pp-scroll { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 20px; }
+.pp-scaler { transform-origin: 0 0; flex: none; }
+#printPage { background: #fff; box-shadow: 0 4px 24px #0006; padding: 8mm; display: flex; flex-direction: column; gap: 3mm; color: #111; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+.pp-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; border-bottom: 0.6mm solid var(--accent); padding-bottom: 2mm; flex: none; }
+.pp-h h1 { margin: 0; font-size: 6mm; line-height: 1.1; color: var(--accent); }
+.pp-h p { margin: 1mm 0 0; font-size: 3.4mm; color: #444; }
+.pp-sc { text-align: right; white-space: nowrap; }
+.pp-sc b { display: block; font-size: 5mm; }
+.pp-sc small { font-size: 3mm; color: #555; }
+.pp-body { flex: 1; display: flex; gap: 3mm; min-height: 0; }
+.pp-body.sotto { flex-direction: column; }
+.pp-map { position: relative; flex: 1; min-height: 0; border: 0.4mm solid #222; overflow: hidden; }
+.pp-map #map { position: absolute; inset: 0; }
+.pp-n { position: absolute; top: 3mm; right: 3mm; width: 9mm; z-index: 900; }
+.pp-bar { position: absolute; left: 3mm; bottom: 3mm; z-index: 900; background: #fffe; padding: 1.5mm 2.5mm 1mm; border-radius: 1mm; }
+.pp-bar .sb { display: flex; height: 1.8mm; border: 0.3mm solid #111; }
+.pp-bar .sb i { flex: 1; background: #111; }
+.pp-bar .sb i.w { background: #fff; }
+.pp-bar .sl { display: flex; justify-content: space-between; font-size: 2.6mm; margin-top: 0.6mm; }
+.pp-bar .sl span:first-child { transform: translateX(-40%); }
+.pp-bar .sl span:last-child { transform: translateX(45%); white-space: nowrap; }
+.pp-c { position: absolute; z-index: 900; font-size: 2.5mm; background: #fffd; padding: 0.5mm 1.5mm; font-variant-numeric: tabular-nums; }
+.pp-c.tl { top: 0; left: 0; }
+.pp-c.br { bottom: 0; right: 0; }
+.pp-leg { flex: none; font-size: 2.8mm; overflow: hidden; }
+.pp-body.lato .pp-leg { width: 58mm; }
+.pp-body.sotto .pp-leg { max-height: 42mm; columns: 3; column-gap: 5mm; }
+.lg-h { font-weight: 700; font-size: 3.4mm; margin-bottom: 1.5mm; }
+.lg-t { font-weight: 650; margin: 1.6mm 0 0.6mm; break-after: avoid; }
+.lg-i { display: flex; align-items: center; gap: 1.5mm; margin: 0.5mm 0; break-inside: avoid; line-height: 1.2; }
+.lg-i i { width: 3.2mm; height: 2.4mm; flex: none; display: inline-block; border-radius: 0.4mm; }
+.lg-i i.pt { width: 2.6mm; height: 2.6mm; border-radius: 50%; border: 0.3mm solid #333; }
+.pp-f { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1mm 4mm; font-size: 2.4mm; color: #555; border-top: 0.3mm solid #ccc; padding-top: 1.2mm; }
+body.pp-on .leaflet-control-container .leaflet-top, body.pp-on .leaflet-control-container .leaflet-bottom { display: none; }
+
+@media print {
+  html, body { height: auto; background: #fff; }
+  body > *:not(#printWrap) { display: none !important; }
+  #printWrap { position: static; background: none; display: block; }
+  .pp-tool { display: none; }
+  .pp-scroll { padding: 0; overflow: visible; display: block; }
+  .pp-scaler { transform: none !important; width: auto !important; height: auto !important; }
+  #printPage { box-shadow: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

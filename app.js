@@ -10,7 +10,8 @@
   const SITO = window.NRL_SITO || null;
   const FOTO_BASE = SITO ? SITO.fotoBase : PUB ? 'foto_app/' : '../02_DATI/foto_app/';
   // foto in locale se scaricate, altrimenti anteprima da Google Drive (serve essere connessi con un account che vede la cartella foto)
-  const urlFoto = (f, w) => PUB ? '' : +f.locale ? FOTO_BASE + encodeURIComponent(f.codice) + '/' + encodeURIComponent(f.file)
+  // sul sito le anteprime piccole stanno in foto_app/mini/ (SITO.mini = true)
+  const urlFoto = (f, w) => PUB ? '' : +f.locale ? FOTO_BASE + (SITO && SITO.mini && w <= 400 ? 'mini/' : '') + encodeURIComponent(f.codice) + '/' + encodeURIComponent(f.file)
     : !SITO && f.id_file ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id_file)}&sz=w${w}` : '';
   const $ = (s, el = document) => el.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -498,6 +499,14 @@
   let locL = null;
   map.on('locationfound', e => { if (locL) map.removeLayer(locL); locL = L.layerGroup([L.circle(e.latlng, { radius: e.accuracy, weight: 1 }), L.circleMarker(e.latlng, { radius: 6, color: '#fff', fillColor: '#1976d2', fillOpacity: 1 })]).addTo(map); });
   map.on('locationerror', e => alert('Posizione non disponibile: ' + e.message));
+
+  /* ---------- interfaccia per strumenti.js (query, livelli importati, stampa) ---------- */
+  window.NRL = {
+    map, L_, R, LIV, ON, INFO, SCHEDE, STRATI, STATO_COL, STATO_LBL, PUB, esc, fmt, apriScheda, visibilitaZoom,
+    base: () => baseCorrente,
+    baseNome: () => Object.keys(BASI).find(k => BASI[k] === baseCorrente) || '',
+    etichette: forza => { const show = forza ?? map.getZoom() >= 13; Object.values(markers).forEach(m => { const t = m.getTooltip(); if (t) t.setOpacity(show ? 1 : 0); }); }
+  };
 
   /* ---------- avvio ---------- */
   pannelloLivelli();

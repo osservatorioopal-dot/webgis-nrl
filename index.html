@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGIS NRL – Gravine di Matera e Valle del Basento</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="ico" id="btnSide" title="Mostra/nascondi pannello">☰</button>
+  <div class="brand">
+    <h1>WebGIS rilievi NRL</h1>
+    <span class="sub">Monitoraggio Natura 2000 · Gravine di Matera e Valle del Basento · BIORESTORE-MED</span>
+  </div>
+  <div class="agg" id="agg"></div>
+</header>
+
+<div class="wrap">
+  <aside class="side" id="side">
+    <nav class="tabs">
+      <button data-tab="avanz" class="on">Avanzamento</button>
+      <button data-tab="ads">Aree di saggio</button>
+      <button data-tab="livelli">Livelli</button>
+    </nav>
+
+    <section class="tab on" id="tab-avanz">
+      <div class="kpis" id="kpis"></div>
+      <h3>Avanzamento per strato <small>(AdS principali)</small></h3>
+      <div id="perStrato"></div>
+      <h3>Per sito Natura 2000</h3>
+      <div id="perSito"></div>
+      <h3>Tematizza le AdS rilevate</h3>
+      <select id="selTema">
+        <option value="">Per stato del rilievo</option>
+      </select>
+      <div id="legTema" class="legtema"></div>
+      <h3>Controlli di qualità</h3>
+      <div id="qc"></div>
+    </section>
+
+    <section class="tab" id="tab-ads">
+      <input type="search" id="q" placeholder="Cerca codice, comune, sito…">
+      <div class="filtri">
+        <select id="fStrato"><option value="">Tutti gli strati</option></select>
+        <select id="fStato">
+          <option value="">Tutti gli stati</option>
+          <option value="completa">Completa (F1–F7)</option>
+          <option value="incorso">In corso</option>
+          <option value="pianificata">Da rilevare</option>
+        </select>
+        <select id="fRuolo">
+          <option value="">Tutti i ruoli</option>
+          <option value="principale">Principale</option>
+          <option value="riserva">Riserva</option>
+          <option value="opzionale">Opzionale</option>
+        </select>
+      </div>
+      <div class="listbar"><span id="nList"></span><button id="btnCsv" class="lnk">Esporta CSV</button></div>
+      <ul class="list" id="list"></ul>
+    </section>
+
+    <section class="tab" id="tab-livelli">
+      <div id="layerList"></div>
+      <h3>Mappa di base</h3>
+      <div id="baseList"></div>
+    </section>
+  </aside>
+
+  <main class="mapwrap">
+    <div id="map"></div>
+    <div class="coord" id="coord"></div>
+  </main>
+
+  <aside class="detail" id="detail" hidden>
+    <button class="close" id="detClose" title="Chiudi">×</button>
+    <div id="detBody"></div>
+  </aside>
+</div>
+
+<div class="lightbox" id="lb" hidden>
+  <button class="close" id="lbClose">×</button>
+  <button class="nav prev" id="lbPrev">‹</button>
+  <figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure>
+  <button class="nav next" id="lbNext">›</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="dati/layers.js"></script>
+<script src="dati/rilievi.js"></script>
+<script>window.NRL_SITO = { fotoBase: 'foto_app/' };</script>
+<script src="app.js"></script>
+</body>
+</html>

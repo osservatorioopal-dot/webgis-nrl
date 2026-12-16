@@ -103,6 +103,7 @@
   let baseCorrente = (BASI['Ortofoto (Esri World Imagery)'] || BASI['Sfondo neutro']).addTo(map);
 
   map.createPane('poligoni').style.zIndex = 380;
+  map.createPane('linee').style.zIndex = 400;
   map.createPane('dettaglio').style.zIndex = 420;
   map.createPane('punti').style.zIndex = 620;
 
@@ -123,13 +124,26 @@
   const coloreDef = (id, p) => id === 'cartafor_def' ? (CFD_COL[p.tipologia] || '#999') : (USD_COL[p.uso_cod] || '#999');
   const popupDef = (id, p) => id === 'cartafor_def'
     ? tipPoly(p.tipologia + ' – ' + p.struttura, [['Codice', p.id], ['Sito', p.sito], ['Altezza media', p.alt_med_m != null ? fmt(p.alt_med_m, 1) + ' m' : ''], ['Copertura', p.cop_pct != null ? fmt(p.cop_pct, 0) + ' %' : ''],
-      ['Specie dominanti', p.spec_dom], ['Specie secondarie', p.spec_sec], ['Forma di governo', p.governo], ['AdS di riferimento', p.ads_rif], ['Fonte', p.fonte], ['Attendibilità', p.attendib], ['Controllo', p.controllo], ['Superficie', fmt(p.area_ha, 2) + ' ha']])
-    : tipPoly(p.uso_cod + ' ' + p.uso_suolo, [['Codice', p.id], ['Sito', p.sito + (p.sito_nome ? ' – ' + p.sito_nome : '')], ['Attendibilità', p.attendib != null ? fmt(p.attendib, 2) : ''], ['Da verificare', p.da_verif == null ? '' : +p.da_verif ? 'sì' : 'no'],
+      ['Specie dominanti', p.spec_dom], ['Specie secondarie', p.spec_sec], ['Forma di governo', p.governo], ['AdS di riferimento', p.ads_rif], ['Controllo', p.controllo], ['Superficie', fmt(p.area_ha, 2) + ' ha']])
+    : tipPoly(p.uso_cod + ' ' + p.uso_suolo, [['Codice', p.id], ['Sito', p.sito + (p.sito_nome ? ' – ' + p.sito_nome : '')], ['Da verificare', p.da_verif == null ? '' : +p.da_verif ? 'sì' : 'no'],
       ['Criterio', p.criterio], ['Fisionomia', p.fisionom], ['Altezza CHM media', p.chm_med_m != null ? fmt(p.chm_med_m, 1) + ' m' : ''], ['Modifica', p.mod_v4], ['Superficie', fmt(p.area_ha, 2) + ' ha']]);
   const layerDef = id => o => L.geoJSON(L_[id], { pane: 'poligoni', style: f => ({ color: id === 'cartafor_def' ? '#1d3b1d' : '#555', weight: 0.5, fillColor: coloreDef(id, f.properties), fillOpacity: o }),
     onEachFeature: (f, l) => l.bindPopup(() => popupDef(id, f.properties), { maxHeight: 340 }) });
 
+  // viabilità (OpenStreetMap): colore e spessore per classe, disegnata su canvas (sono circa 20 000 tratti)
+  const VIA_COL = { '1 Strade principali (statali e superstrade)': '#d7191c', '2 Strade provinciali e secondarie': '#f46d43', '3 Strade locali': '#fdae61',
+    '4 Strade urbane': '#bababa', '5 Strade di servizio e accessi': '#8c8c8c', '6 Piste forestali e strade bianche': '#a6611a', '7 Sentieri e mulattiere': '#7b3294' };
+  const VIA_W = { 1: 3.2, 2: 2.4, 3: 1.8, 4: 1.2, 5: 1, 6: 1.6, 7: 1.3 };
+  const rendVia = L.canvas({ pane: 'linee', tolerance: 5 });
+  const layerVia = () => L.geoJSON(L_.viabilita, { pane: 'linee', renderer: rendVia,
+    style: f => { const c = f.properties.classe, n = +String(c).charAt(0); return { color: VIA_COL[c] || '#666', weight: VIA_W[n] || 1.2, dashArray: n === 7 ? '4 3' : n === 6 ? '7 3' : null, opacity: 0.95 }; },
+    onEachFeature: (f, l) => { const p = f.properties; l.bindPopup(tipPoly(p.nome || p.sigla || String(p.classe).slice(2), [['Classe', String(p.classe).slice(2)], ['Sigla', p.sigla], ['Tipo OSM', p.tipo_osm],
+      ['Fondo', p.fondo], ['Tipo di pista', p.tracktype], ['Accesso', p.accesso], ['Lunghezza', fmt(p.lunghezza_m, 0) + ' m'], ['Fonte', '© OpenStreetMap (ODbL)']])); } });
+  const M = window.NRL_MORF; // carte altimetrica e delle pendenze (morfologia.js), se il DEM è disponibile
+
   const LIV = [
+    ...(M ? [{ id: 'altimetria', nome: 'Carta altimetrica (m s.l.m.)', on: false, col: '#a6d96a', op: 0.75, raster: true, leg: M.LEG.altimetria, layer: o => M.layer('altimetria', o) },
+      { id: 'pendenze', nome: 'Carta delle pendenze (%)', on: false, col: '#fd8d3c', op: 0.75, raster: true, leg: M.LEG.pendenze, layer: o => M.layer('pendenze', o) }] : []),
     { id: 'siti', nome: 'Siti Natura 2000 (ZSC)', on: true, col: '#1b5e20', op: 0.03,
       layer: () => L.geoJSON(L_.siti, { pane: 'poligoni', style: f => ({ color: SITI_COL[f.properties.codice] || '#1b5e20', weight: 2.5, fill: true, fillOpacity: 0.03 }),
         onEachFeature: (f, l) => l.bindPopup(tipPoly(f.properties.codice + ' – ' + f.properties.denominazione, [['Tipo', f.properties.tipo_sito], ['Superficie', fmt(f.properties.area_ha_rsdi, 2) + ' ha'], ['Comuni', f.properties.comuni]])) }) },
@@ -150,6 +164,7 @@
         onEachFeature: (f, l) => l.bindPopup(tipPoly(f.properties.clc_def + ' ' + f.properties.clc_nome, [['Superficie', fmt(f.properties.area_ha, 2) + ' ha'], ['Sito', f.properties.codice]])) }) },
     ...(L_.usosuolo_def ? [{ id: 'usosuolo_def', nome: 'Uso del suolo definitivo (fotointerpretazione)', on: false, col: '#c08a00', leg: USD_COL, op: 0.55, legLbl: k => k + ' ' + usdNome(k), layer: layerDef('usosuolo_def') }] : []),
     ...(L_.cartafor_def ? [{ id: 'cartafor_def', nome: 'Carta forestale definitiva', on: false, col: '#1b5e20', leg: CFD_COL, op: 0.6, layer: layerDef('cartafor_def') }] : []),
+    ...(L_.viabilita ? [{ id: 'viabilita', nome: 'Viabilità (OpenStreetMap)', on: false, col: '#a6611a', leg: VIA_COL, legLbl: k => k.slice(2), layer: layerVia }] : []),
     { id: 'comuni', nome: 'Comuni interessati', on: false, col: '#555',
       layer: () => L.geoJSON(L_.comuni, { pane: 'poligoni', style: { color: '#444', weight: 1, dashArray: '2 4', fill: false },
         onEachFeature: (f, l) => { l.bindTooltip(f.properties.comune, { sticky: true }); } }) },
@@ -177,6 +192,13 @@
   }
   let visibili = null;
   function stileAds(i, sel) {
+    const st = stileAds0(i, sel);
+    const out = personalizza({ id: 'punti' }, st, { geometry: { type: 'Point' } });
+    if (sel) { out.color = st.color; out.weight = st.weight; out.stroke = true; }
+    if (st.fillOpacity < 0.2) out.fillOpacity = st.fillOpacity; // AdS filtrate: restano sbiadite
+    return out;
+  }
+  function stileAds0(i, sel) {
     const vis = !visibili || visibili.has(i.id);
     const r = i.p.ruolo === 'principale' ? 7 : 5.5;
     return {
@@ -222,27 +244,48 @@
   try { STILI = JSON.parse(localStorage.getItem(STILI_KEY) || '{}') || {}; } catch (e) { STILI = {}; }
   const salvaStili = () => { try { localStorage.setItem(STILI_KEY, JSON.stringify(STILI)); } catch (e) { /* solo per questa sessione */ } };
   const LEG0 = {}, COL0 = {};
-  function personalizza(d, st) {
+  // STILI[id]: fvis (riempimento visibile), unico + fill (colore unico invece dei colori per classe), fop (trasparenza),
+  // lvis / lcol / lw (contorno: visibile, colore, spessore). Per le linee fill è il colore della linea.
+  const colUnico = (d, s) => s.fill && (s.unico || !d.leg) ? s.fill : null;
+  function personalizza(d, st, f) {
     st = { ...st };
     if (OP[d.id] != null && st.fillOpacity != null) st.fillOpacity = OP[d.id];
     const s = STILI[d.id]; if (!s) return st;
-    if (s.fill) { if (st.fill === false) st.color = s.fill; else st.fillColor = s.fill; }
+    const g = (f && f.geometry && f.geometry.type) || '', cu = colUnico(d, s), fop = s.fop != null && s.fop !== '' ? +s.fop : null;
+    if (/LineString/.test(g)) { if (cu) st.color = cu; if (s.lw) st.weight = +s.lw; return st; }
+    if (/Polygon/.test(g)) {
+      const on = s.fvis != null ? s.fvis : st.fill !== false;
+      if (on) {
+        if (st.fill === false && (st.fillOpacity == null || st.fillOpacity < 0.05)) st.fillOpacity = 0.3;
+        st.fill = true; if (!st.fillColor) st.fillColor = st.color;
+        if (cu) st.fillColor = cu; if (fop != null) st.fillOpacity = fop;
+      } else st.fill = false;
+    } else { if (cu) st.fillColor = cu; if (fop != null) st.fillOpacity = fop; } // punti
     if (s.lvis === false) st.stroke = false;
-    else { if (s.lvis) st.stroke = true; if (s.lcol) st.color = s.lcol; if (s.lw) st.weight = +s.lw; }
+    else { st.stroke = true; if (s.lcol) st.color = s.lcol; if (s.lw) st.weight = +s.lw; }
     return st;
   }
-  // tipo di livello per i controlli di stile: poligoni con riempimento, linee (o poligoni senza riempimento), altro
+  // tipo di livello per i controlli di stile
   function tipoStile(d) {
-    const o = ON[d.id]; if (!o || !o.layer.options || o.base === undefined) return '';
-    const f = (L_[d.id]?.features || [])[0]; if (!f || !f.geometry) return '';
-    const st = typeof o.base === 'function' ? o.base(f) : o.base || {};
-    return /Polygon/.test(f.geometry.type) && st.fill !== false ? 'poligoni' : /Polygon|LineString/.test(f.geometry.type) ? 'linee' : '';
+    if (d.raster) return '';
+    if (d.id === 'punti') return 'punti';
+    const o = ON[d.id]; if (!o || o.base === undefined) return '';
+    const f = (L_[d.id]?.features || []).find(x => x.geometry); if (!f) return '';
+    return /Polygon/.test(f.geometry.type) ? 'poligoni' : /LineString/.test(f.geometry.type) ? 'linee' : /Point/.test(f.geometry.type) ? 'punti' : '';
+  }
+  function stileBase(d) {
+    if (d.id === 'punti') return stileAds0(Object.values(INFO)[0] || { id: '', p: {}, sch: {} }, false);
+    const f = (L_[d.id]?.features || []).find(x => x.geometry), b = ON[d.id].base;
+    return typeof b === 'function' ? b(f) : { ...(b || {}) };
   }
   function applicaStile(d) {
-    const o = ON[d.id]; if (!o || o.base === undefined) return;
+    const o = ON[d.id]; if (!o) return;
     const s = STILI[d.id] || {};
-    if (d.leg) Object.keys(d.leg).forEach(k => { d.leg[k] = (s.cls && s.cls[k]) || LEG0[d.id][k]; });
-    d.col = s.fill || (s.lvis !== false && s.lcol) || COL0[d.id];
+    if (d.leg && LEG0[d.id]) Object.keys(d.leg).forEach(k => { d.leg[k] = (s.cls && s.cls[k]) || LEG0[d.id][k]; });
+    d.col = colUnico(d, s) || (s.lvis !== false && s.lcol) || COL0[d.id];
+    if (d.raster) { if (o.layer.redraw) o.layer.redraw(); return; }
+    if (d.id === 'punti') { applicaTema(); return; }
+    if (o.base === undefined) return;
     o.layer.eachLayer(l => { if (l.feature && l.setStyle) l.setStyle(o.layer.options.style(l.feature)); });
   }
   function costruisciLivello(d) {
@@ -256,7 +299,7 @@
     if (layer.options && 'style' in layer.options && layer.eachLayer) {
       const base = layer.options.style;
       ON[d.id].base = base;
-      layer.options.style = f => personalizza(d, typeof base === 'function' ? base(f) : { ...base });
+      layer.options.style = f => personalizza(d, typeof base === 'function' ? base(f) : { ...base }, f);
       applicaStile(d);
     }
     visibilitaZoom();
@@ -285,7 +328,11 @@
         (ts ? '<button class="ib" data-a="stile" title="Colori e contorni">✎</button>' : '');
       row.querySelector('input[type=checkbox]').onchange = e => { ON[d.id].attivo = e.target.checked; visibilitaZoom(); };
       const op = row.querySelector('.op');
-      if (op) op.oninput = e => { OP[d.id] = +e.target.value; ON[d.id].layer.setStyle(f => ({ fillOpacity: OP[d.id] })); };
+      if (op) op.oninput = e => {
+        OP[d.id] = +e.target.value; if (STILI[d.id]) delete STILI[d.id].fop;
+        if (d.raster) ON[d.id].layer.setOpacity(OP[d.id]); else applicaStile(d);
+      };
+      if (op) op.onchange = salvaStili;
       box.appendChild(row);
       if (d.leg) {
         // legenda: un clic sul colore di una classe lo cambia
@@ -301,20 +348,36 @@
         const pn = document.createElement('div'); pn.className = 'stile'; pn.hidden = true;
         box.appendChild(pn);
         const disegna = () => {
-          const s = STILI[d.id] || {}, st0 = (() => { const f = L_[d.id].features[0]; const b = ON[d.id].base; return typeof b === 'function' ? b(f) : b || {}; })();
-          const hex = c => /^#[0-9a-f]{3}$/i.test(c || '') ? '#' + c.slice(1).split('').map(x => x + x).join('') : c;
-          const colLiv = hex(s.fill || (ts === 'linee' ? st0.color : st0.fillColor) || d.col);
-          pn.innerHTML = (!d.leg ? `<label>${ts === 'linee' ? 'Colore della linea' : 'Colore di riempimento'} <input type="color" data-s="fill" value="${colLiv}"></label>` : '') +
-            (ts === 'poligoni' ? `<label><input type="checkbox" data-s="lvis" ${s.lvis === false ? '' : 'checked'}> Contorno dei poligoni</label>
-              <label>Colore del contorno <input type="color" data-s="lcol" value="${hex(s.lcol || st0.color || '#333333')}"></label>` : '') +
-            `<label>Spessore della linea <input type="range" data-s="lw" min="0.5" max="6" step="0.5" value="${s.lw || st0.weight || 1}"></label>
+          const s = STILI[d.id] || {}, st0 = stileBase(d);
+          const hex = c => /^#[0-9a-f]{3}$/i.test(c || '') ? '#' + c.slice(1).split('').map(x => x + x).join('') : (c || '#888888');
+          const unico = !!colUnico(d, s);
+          const colF = hex(s.fill || (ts === 'linee' ? st0.color : st0.fillColor || st0.color) || d.col);
+          const fop = s.fop != null && s.fop !== '' ? s.fop : OP[d.id] != null ? OP[d.id] : st0.fill === false ? 0.3 : st0.fillOpacity != null ? st0.fillOpacity : 0.2;
+          const fOn = s.fvis != null ? s.fvis : st0.fill !== false;
+          const sceltaColore = (cosa) => d.leg || d.id === 'punti'
+            ? `<label>${cosa} <select data-s="unico"><option value="">${d.id === 'punti' ? 'per stato del rilievo / tema' : 'per classe (colori della legenda)'}</option><option value="1" ${unico ? 'selected' : ''}>colore unico</option></select></label>
+               <label>Colore unico <input type="color" data-s="fill" value="${colF}"></label>`
+            : `<label>${cosa} <input type="color" data-s="fill" value="${colF}"></label>`;
+          let h = '';
+          if (ts === 'linee') h += sceltaColore('Colore della linea');
+          else {
+            h += '<b>Riempimento</b>' + (ts === 'poligoni' ? `<label><input type="checkbox" data-s="fvis" ${fOn ? 'checked' : ''}> Riempimento visibile</label>` : '') +
+              sceltaColore('Colore') + `<label>Opacità <input type="range" data-s="fop" min="0" max="1" step="0.05" value="${fop}"></label>` +
+              `<b>${ts === 'punti' ? 'Bordo dei simboli' : 'Contorno dei poligoni'}</b><label><input type="checkbox" data-s="lvis" ${s.lvis === false ? '' : 'checked'}> Contorno visibile</label>
+              <label>Colore del contorno <input type="color" data-s="lcol" value="${hex(s.lcol || st0.color || '#333333')}"></label>`;
+          }
+          h += `<label>Spessore ${ts === 'linee' ? 'della linea' : 'del contorno'} <input type="range" data-s="lw" min="0.5" max="6" step="0.5" value="${s.lw || st0.weight || 1}"></label>
             <button class="lnk" data-s="reset">Ripristina lo stile originale</button>`;
+          pn.innerHTML = h;
           pn.querySelectorAll('[data-s]').forEach(el => {
             const k = el.dataset.s;
             if (k === 'reset') { el.onclick = () => { delete STILI[d.id]; salvaStili(); pannelloLivelli(); applicaTema(); aggiornaEtichette(); }; return; }
             el.oninput = () => {
               const s = STILI[d.id] = STILI[d.id] || {};
-              s[k] = el.type === 'checkbox' ? el.checked : el.value;
+              s[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? !!el.value : el.value;
+              if (k === 'fill' && (d.leg || d.id === 'punti')) { s.unico = true; const sel = pn.querySelector('[data-s=unico]'); if (sel) sel.value = '1'; }
+              if (k === 'fop' && op) { OP[d.id] = +el.value; op.value = el.value; }
+              if (k === 'fvis' && el.checked && s.fill == null && !d.leg) s.fill = colF;
               applicaStile(d); salvaStili();
               row.querySelector('.sw').style.background = d.col;
             };

@@ -20,8 +20,7 @@
 <div class="wrap">
   <aside class="side" id="side">
     <nav class="tabs">
-      <button data-tab="avanz" class="on">Avanzamento</button>
-      <button data-tab="ads">AdS</button>
+      <button data-tab="ads" class="on">AdS</button>
       <button data-tab="livelli">Livelli</button>
       <button data-tab="query">Query</button>
       <button data-tab="stampa">Stampa</button>
@@ -29,22 +28,8 @@
       <button data-tab="download">Download</button>
     </nav>
 
-    <section class="tab on" id="tab-avanz">
-      <div class="kpis" id="kpis"></div>
-      <h3>Avanzamento per strato <small>(AdS principali)</small></h3>
-      <div id="perStrato"></div>
-      <h3>Per sito Natura 2000</h3>
-      <div id="perSito"></div>
-      <h3>Tematizza le AdS rilevate</h3>
-      <select id="selTema">
-        <option value="">Per stato del rilievo</option>
-      </select>
-      <div id="legTema" class="legtema"></div>
-      <h3>Controlli di qualità</h3>
-      <div id="qc"></div>
-    </section>
-
-    <section class="tab" id="tab-ads">
+    <section class="tab on" id="tab-ads">
+      <p class="note">Solo le aree di saggio rilevate a terra, nella posizione misurata col GPS.</p>
       <input type="search" id="q" placeholder="Cerca codice, comune, sito…">
       <div class="filtri">
         <select id="fStrato"><option value="">Tutti gli strati</option></select>
@@ -52,7 +37,6 @@
           <option value="">Tutti gli stati</option>
           <option value="completa">Completa (F1–F7)</option>
           <option value="incorso">In corso</option>
-          <option value="pianificata">Da rilevare</option>
         </select>
         <select id="fRuolo">
           <option value="">Tutti i ruoli</option>
@@ -63,6 +47,11 @@
       </div>
       <div class="listbar"><span id="nList"></span><button id="btnCsv" class="lnk">Esporta CSV</button></div>
       <ul class="list" id="list"></ul>
+      <h3>Colora le AdS sulla mappa</h3>
+      <select id="selTema">
+        <option value="">Per stato del rilievo</option>
+      </select>
+      <div id="legTema" class="legtema"></div>
     </section>
 
     <section class="tab" id="tab-livelli">

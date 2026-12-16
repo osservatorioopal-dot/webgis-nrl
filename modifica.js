@@ -1,6 +1,7 @@
 /* WebGIS NRL – modifica dei vettori e download
-   1. MODIFICA: carta forestale e uso del suolo definitivi, e i livelli importati, si possono modificare direttamente
-      nel browser (vertici, spostamento, ritaglio, nuovi poligoni, cancellazione, attributi). Le modifiche restano
+   1. MODIFICA: tutti i livelli del progetto (carta forestale e uso del suolo definitivi, strati, habitat, siti, AdS, …)
+      e i livelli importati si possono modificare direttamente nel browser (vertici, spostamento, ritaglio, nuovi elementi,
+      cancellazione, attributi). Le modifiche restano
       salvate nel browser di chi le fa (IndexedDB) finché non si ripristina l'originale; i file del progetto non cambiano.
    2. DOWNLOAD: shapefile originali dei dati definitivi e qualunque livello (anche modificato o importato)
       come shapefile UTM 33N (.zip), GeoJSON WGS84 o CSV degli attributi.
@@ -19,9 +20,13 @@
   };
   Object.keys(DEF).forEach(k => { if (!L_[k]) delete DEF[k]; });
   // campi con valori da scegliere da un elenco (valori presenti nel livello)
-  const CAMPI_ELENCO = { struttura: 1, tipologia: 1, attendib: 1, sito: 1, uso_cod: 1, uso_suolo: 1, fonte: 1, governo: 1, fisionom: 1 };
-  const ORIG = {}; // copia dei dati originali dei livelli definitivi (testo JSON)
-  Object.keys(DEF).forEach(k => { ORIG[k] = JSON.stringify(L_[k]); });
+  const CAMPI_ELENCO = { struttura: 1, tipologia: 1, attendib: 1, sito: 1, uso_cod: 1, uso_suolo: 1, fonte: 1, governo: 1, fisionom: 1, strato: 1, ruolo: 1, habcode: 1, categoria: 1, clc_nome: 1, clc_def: 1, tipologia_forestale: 1, comune: 1, sito_n2000: 1 };
+  const ORIG = {}; // copia dei dati originali (testo JSON), presa prima di sostituirli con una versione modificata
+  const salvaOrig = id => { if (!(id in ORIG) && L_[id]) ORIG[id] = JSON.stringify(L_[id]); };
+  Object.keys(DEF).forEach(salvaOrig);
+  // livelli del progetto modificabili e scaricabili: tutti quelli con dati vettoriali
+  const PROG = () => LIV.filter(d => L_[d.id] && Array.isArray(L_[d.id].features));
+  const nomeDi = id => (LIV.find(d => d.id === id) || {}).nome || id;
   const clona = o => JSON.parse(JSON.stringify(o));
   // conferma con un secondo clic sullo stesso pulsante (confirm() è bloccato nella versione pubblicata)
   function conferma(btn, testo, fn) {
@@ -49,7 +54,13 @@
       const db = await apriDb();
       const r = db.transaction(ST).objectStore(ST).getAll();
       r.onsuccess = () => {
-        r.result.forEach(x => { if (!DEF[x.id]) return; L_[x.id] = x.gj; STATO[x.id] = { data: x.data, n: x.n }; N.ricostruisci(x.id); });
+        r.result.forEach(x => {
+          if (!PROG().some(d => d.id === x.id)) return; salvaOrig(x.id);
+          if (x.id === 'punti') { // AdS rilevate dopo la modifica salvata: si aggiungono alla versione modificata
+            const ci = new Set(x.gj.features.map(f => f.properties && f.properties.ads_id)), giorno = String(x.data || '').slice(0, 10);
+            L_.punti.features.forEach(f => { if (!ci.has(f.properties.ads_id) && f.properties.data_rilievo >= giorno) x.gj.features.push(f); });
+          }
+          L_[x.id] = x.gj; STATO[x.id] = { data: x.data, n: x.n }; N.ricostruisci(x.id); });
         S.cambiaFonte(); pannello();
       };
     } catch (e) { /* niente */ }
@@ -67,7 +78,7 @@
 
   /* ---------- livelli modificabili ---------- */
   function modificabili() {
-    return Object.entries(DEF).map(([id, d]) => ({ id, nome: d.nome, tipo: 'def' }))
+    return PROG().slice().reverse().map(d => ({ id: d.id, nome: d.nome, tipo: 'def' }))
       .concat(S.IMP.map(d => ({ id: d.id, nome: d.nome + ' (importato)', tipo: 'imp', d })));
   }
   function datiDi(v) { return v.tipo === 'def' ? L_[v.id] : v.d.gj; }
@@ -90,12 +101,17 @@
 
   let E = null; // sessione di modifica: { v, fc, layer, sel, storia: [], n }
   const STILE_SEL = { color: '#ffea00', weight: 3, dashArray: null };
-  function colore(f) { return E.v.tipo === 'def' ? N.coloreDef(E.v.id, f.properties || {}) : E.v.d.col; }
-  function stile(f) { return { color: E.v.tipo === 'def' ? '#333' : E.v.d.col, weight: 0.8, fillColor: colore(f), fillOpacity: 0.45, dashArray: null }; }
+  // stile degli elementi in modifica: quello del livello (con i colori personalizzati), sempre con il contorno visibile
+  function stile(f) {
+    const st = (E.v.tipo === 'def' && N.stileDi(E.v.id, f)) || { color: E.v.tipo === 'def' ? '#2e8b57' : E.v.d.col, fillColor: E.v.tipo === 'def' ? '#2e8b57' : E.v.d.col };
+    return { ...st, stroke: true, weight: Math.max(1, +st.weight || 1), fillOpacity: st.fill === false ? 0.05 : 0.45, fill: true, dashArray: null, pane: 'overlayPane' };
+  }
+  // tipo di geometria del livello in modifica: decide cosa disegna "Nuovo elemento" e se si può ritagliare
+  function geomLiv() { const f = E.fc.features.find(x => x.geometry); const t = f ? f.geometry.type : 'Polygon'; return /Point/.test(t) ? 'punti' : /Line/.test(t) ? 'linee' : 'poligoni'; }
   function evidenzia() { E.layer.eachLayer(l => { if (l.setStyle) l.setStyle(l === E.sel ? { ...stile(l.feature), ...STILE_SEL } : stile(l.feature)); }); if (E.sel && E.sel.bringToFront) E.sel.bringToFront(); }
 
   function nuovoLayerFeature(f) {
-    const tmp = L.geoJSON(f, { pmIgnore: false, style: () => stile(f), pointToLayer: (ft, ll) => L.circleMarker(ll, { pmIgnore: false, radius: 6 }) });
+    const tmp = L.geoJSON(f, { pmIgnore: false, style: () => stile(f), pointToLayer: (ft, ll) => L.circleMarker(ll, { pmIgnore: false, radius: 7, color: '#fff', weight: 1.5, fillColor: '#2e8b57', fillOpacity: 0.95 }) });
     const l = tmp.getLayers()[0]; l.feature = f; return l;
   }
   function agganciaLayer(l) {
@@ -106,8 +122,20 @@
     const f = l.feature; if (!f || !E || !E.layer.hasLayer(l)) return;
     ricorda('geometria', f);
     f.geometry = l.toGeoJSON(9).geometry;
-    if ('area_ha' in (f.properties || {})) f.properties.area_ha = +areaHa(f.geometry).toFixed(4);
+    misure(f);
     cambiato(); if (l === E.sel) formAttributi();
+  }
+
+  // ricalcola i campi di misura presenti: area in ettari, lunghezza in metri
+  function lungM(g) {
+    const linee = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    return linee.reduce((s, l) => { const p = l.map(c => S.ll2utm(c[1], c[0])); for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; }, 0);
+  }
+  function misure(f) {
+    const p = f.properties || {}, g = f.geometry; if (!g) return;
+    const a = areaHa(g);
+    if (/Polygon/.test(g.type)) { if ('area_ha' in p) p.area_ha = +a.toFixed(4); if ('sup_m2' in p) p.sup_m2 = +(a * 1e4).toFixed(1); }
+    if (/LineString/.test(g.type) && 'lunghezza_m' in p) p.lunghezza_m = +lungM(g).toFixed(2);
   }
 
   async function inizia(id) {
@@ -137,7 +165,7 @@
     const l = e.layer;
     const props = Object.fromEntries(E.fc.campi.map(k => [k, null]));
     const f = { type: 'Feature', properties: props, geometry: l.toGeoJSON(9).geometry };
-    if ('area_ha' in props) props.area_ha = +areaHa(f.geometry).toFixed(4);
+    misure(f);
     if ('id' in props) props.id = 'NUOVO_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '_' + (E.fc.features.length + 1);
     E.fc.features.push(f);
     E.layer.removeLayer(l); map.removeLayer(l);
@@ -155,7 +183,7 @@
       const parti = nuovo.toGeoJSON(9).features || [];
       f.geometry = parti.length === 1 ? parti[0].geometry : { type: 'MultiPolygon', coordinates: parti.flatMap(p => p.geometry.type === 'Polygon' ? [p.geometry.coordinates] : p.geometry.coordinates) };
     } else f.geometry = g;
-    if ('area_ha' in f.properties) f.properties.area_ha = +areaHa(f.geometry).toFixed(4);
+    misure(f);
     E.layer.removeLayer(nuovo); map.removeLayer(nuovo);
     E.layer.removeLayer(vecchio); map.removeLayer(vecchio); vecchio.feature = null; // Geoman poi segnala pm:edit sul vecchio: va ignorato
     const nl = nuovoLayerFeature(f); agganciaLayer(nl); E.layer.addLayer(nl);
@@ -198,8 +226,9 @@
     const giaAttivo = btn && btn.classList.contains('att');
     fermaStrumenti();
     if (giaAttivo) return;
-    if (a === 'nuovo') { map.pm.enableDraw('Polygon', { snappable: true }); btn.classList.add('att'); return; }
-    if (!l) { $('#edMsg').textContent = 'Prima clicca un poligono sulla mappa per selezionarlo.'; return; }
+    if (a === 'nuovo') { map.pm.enableDraw({ punti: 'CircleMarker', linee: 'Line', poligoni: 'Polygon' }[geomLiv()], { snappable: true }); btn.classList.add('att'); return; }
+    if (a === 'ritaglia' && geomLiv() !== 'poligoni') { $('#edMsg').textContent = 'Il ritaglio vale solo per i poligoni.'; return; }
+    if (!l) { $('#edMsg').textContent = 'Prima clicca un elemento sulla mappa per selezionarlo.'; return; }
     $('#edMsg').textContent = '';
     if (a === 'vertici') { l.pm.enable({ allowSelfIntersection: false, snappable: true }); btn.classList.add('att'); }
     if (a === 'sposta') { l.pm.enableLayerDrag(); btn.classList.add('att'); }
@@ -216,7 +245,7 @@
   function valoriDi(k) { return [...new Set(E.fc.features.map(f => f.properties?.[k]).filter(v => v != null && v !== ''))].sort().slice(0, 300); }
   function formAttributi() {
     const box = $('#edAttr'); if (!box) return;
-    if (!E || !E.sel) { box.innerHTML = '<p class="note">Clicca un poligono sulla mappa per vederne e modificarne gli attributi.</p>'; return; }
+    if (!E || !E.sel) { box.innerHTML = '<p class="note">Clicca un elemento sulla mappa per vederne e modificarne gli attributi.</p>'; return; }
     const p = E.sel.feature.properties || (E.sel.feature.properties = {});
     const campi = E.fc.campi.length ? E.fc.campi : Object.keys(p);
     box.innerHTML = '<table class="edt">' + campi.map((k, i) => {
@@ -246,8 +275,8 @@
     map.removeLayer(E.layer);
     const v = E.v;
     if (v.tipo === 'def') {
-      if (E.n) { L_[v.id] = E.fc; salvaDef(v.id, E.fc, E.n); }
-      N.ricostruisci(v.id); ON[v.id].attivo = true; N.visibilitaZoom();
+      if (E.n) { salvaOrig(v.id); L_[v.id] = E.fc; salvaDef(v.id, E.fc, E.n); }
+      N.ricostruisci(v.id); ON[v.id].attivo = E.eraAttivo; N.visibilitaZoom(); N.spuntaLivello && N.spuntaLivello(v.id, E.eraAttivo);
     } else {
       v.d.gj = E.fc; S.ricreaImp(v.d); if (!map.hasLayer(v.d.layer)) v.d.layer.addTo(map); v.d.attivo = true; S.salvaImp(v.d); S.disegnaImp();
     }
@@ -257,7 +286,7 @@
   }
   async function ripristina(id) {
     await togliDef(id);
-    L_[id] = JSON.parse(ORIG[id]);
+    if (ORIG[id]) L_[id] = JSON.parse(ORIG[id]);
     N.ricostruisci(id); S.cambiaFonte(); pannello();
   }
 
@@ -271,9 +300,9 @@
         <label class="fl">Livello da modificare<select id="edLiv">${vv.map(v => `<option value="${esc(v.id)}">${esc(v.nome)}</option>`).join('')}</select></label>
         <div class="btns"><button class="btn" id="edInizia" ${vv.length ? '' : 'disabled'}>Inizia a modificare</button></div>
         <div class="note" id="edStato"></div>
-        <h3>Stato dei livelli definitivi</h3>
-        ${Object.entries(DEF).map(([id, d]) => `<div class="lyr"><span style="flex:1">${esc(d.nome)}<br><small class="note">${STATO[id] ? `modificato in questo browser · ${STATO[id].n} modifiche · ${new Date(STATO[id].data).toLocaleString('it-IT')}` : 'originale'}</small></span>
-          ${STATO[id] ? `<button class="btn sec" data-rip="${id}">Ripristina l'originale</button>` : ''}</div>`).join('')}
+        <h3>Livelli modificati in questo browser</h3>
+        ${Object.keys(STATO).length ? Object.keys(STATO).map(id => `<div class="lyr"><span style="flex:1">${esc(nomeDi(id))}<br><small class="note">${STATO[id].n} modifiche · ${new Date(STATO[id].data).toLocaleString('it-IT')}</small></span>
+          <button class="btn sec" data-rip="${esc(id)}">Ripristina l'originale</button></div>`).join('') : '<p class="note">Nessuno: tutti i livelli sono come in origine.</p>'}
         <p class="note">Per modificare uno shapefile tuo, importalo prima dalla scheda <b>Livelli</b>: comparirà in questo elenco.</p>`;
       $('#edInizia').onclick = () => inizia($('#edLiv').value);
       box.querySelectorAll('[data-rip]').forEach(b => b.onclick = () => conferma(b, 'Clic di nuovo: le modifiche andranno perse', () => ripristina(b.dataset.rip)));
@@ -282,11 +311,11 @@
     if (tutto || !$('#edTools')) {
       box.innerHTML = `<div class="edhead"><b>${esc(E.v.nome)}</b><br><small class="note" id="edCont"></small></div>
         <div id="edTools" class="edtools">
-          <button class="btn sec" data-a="vertici" title="Sposta, aggiungi o togli i vertici del poligono selezionato (trascina i quadratini; clic destro su un vertice per toglierlo)">Vertici</button>
-          <button class="btn sec" data-a="sposta" title="Trascina il poligono selezionato">Sposta</button>
-          <button class="btn sec" data-a="ritaglia" title="Disegna un poligono: la parte che copre viene tolta dal poligono selezionato">Ritaglia</button>
-          <button class="btn sec" data-a="nuovo" title="Disegna un nuovo poligono (clic sui vertici, clic sul primo vertice per chiudere)">Nuovo poligono</button>
-          <button class="btn sec" data-a="elimina" title="Elimina il poligono selezionato">Elimina</button>
+          <button class="btn sec" data-a="vertici" title="Sposta, aggiungi o togli i vertici dell'elemento selezionato (trascina i quadratini; clic destro su un vertice per toglierlo); per i punti: trascinali">Vertici</button>
+          <button class="btn sec" data-a="sposta" title="Trascina l'elemento selezionato">Sposta</button>
+          ${geomLiv() === 'poligoni' ? '<button class="btn sec" data-a="ritaglia" title="Disegna un poligono: la parte che copre viene tolta dal poligono selezionato">Ritaglia</button>' : ''}
+          <button class="btn sec" data-a="nuovo" title="${{ punti: 'Clic sulla mappa per aggiungere un punto', linee: 'Disegna una nuova linea (doppio clic o clic sull\'ultimo vertice per finire)', poligoni: 'Disegna un nuovo poligono (clic sui vertici, clic sul primo vertice per chiudere)' }[geomLiv()]}">${{ punti: 'Nuovo punto', linee: 'Nuova linea', poligoni: 'Nuovo poligono' }[geomLiv()]}</button>
+          <button class="btn sec" data-a="elimina" title="Elimina l'elemento selezionato">Elimina</button>
           <button class="btn sec" id="edAnnulla" title="Annulla l'ultima modifica">↶ Annulla</button>
         </div>
         <div class="note" id="edMsg"></div>
@@ -305,12 +334,12 @@
      DOWNLOAD
      ============================================================ */
   // tutti i livelli scaricabili: definitivi (eventualmente modificati), importati, altri livelli del progetto
-  const ALTRI = [['strati', 'Strati forestali'], ['habitat', 'Habitat Natura 2000 (RSDI)'], ['siti', 'Siti Natura 2000 (ZSC)'], ['zps', 'ZPS'],
-    ['cartafor', 'Carta forestale regionale'], ['usosuolo', 'Uso del suolo CTR'], ['comuni', 'Comuni'], ['punti', 'Punti di campionamento'], ['aree13', 'Aree di saggio r = 13 m'], ['transetti', 'Transetti LIS']];
+  const FILE_LIV = { punti: 'aree_di_saggio_rilevate', aree13: 'aree_di_saggio_r13m', transetti: 'transetti_LIS', strati: 'strati_forestali', habitat: 'habitat_natura2000',
+    siti: 'siti_natura2000_ZSC', zps: 'ZPS', cartafor: 'carta_forestale_regionale', usosuolo: 'uso_suolo_CTR', comuni: 'comuni' };
   function scaricabili() {
-    return Object.entries(DEF).map(([id, d]) => ({ id, nome: d.nome + (STATO[id] ? ' (versione modificata)' : ''), file: d.file + (STATO[id] ? '_modificata' : ''), fc: () => (E && E.v.id === id ? E.fc : L_[id]) }))
-      .concat(S.IMP.map(d => ({ id: d.id, nome: d.nome + ' (importato)', file: d.nome.replace(/[^\w-]+/g, '_'), fc: () => (E && E.v.id === d.id ? E.fc : d.gj) })))
-      .concat(ALTRI.filter(([k]) => L_[k] && L_[k].features && L_[k].features.length).map(([k, n]) => ({ id: k, nome: n, file: k, fc: () => L_[k] })));
+    const file = id => (DEF[id] ? DEF[id].file : FILE_LIV[id] || id) + (STATO[id] ? '_modificata' : '');
+    return PROG().slice().reverse().map(d => ({ id: d.id, nome: d.nome + (STATO[d.id] ? ' (versione modificata)' : ''), file: file(d.id), fc: () => (E && E.v.id === d.id ? E.fc : L_[d.id]) }))
+      .concat(S.IMP.map(d => ({ id: d.id, nome: d.nome + ' (importato)', file: d.nome.replace(/[^\w-]+/g, '_'), fc: () => (E && E.v.id === d.id ? E.fc : d.gj) })));
   }
   const dlPub = PUB && window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : null;
   async function scarica(nome, dati, tipo) {

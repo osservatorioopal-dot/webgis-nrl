@@ -24,8 +24,9 @@
     'GM-LEC': '#2d6a2f', 'GM-FRA': '#8a9a2b', 'GM-MAC': '#b5803a', 'GM-CON': '#41749b',
     'VB-RIP': '#1f9e89', 'VB-TAM': '#c05a8a', 'VB-CON': '#6b5fb5', 'VB-PIN': '#d0703a'
   };
-  const STATO_COL = { completa: '#2e8b57', incorso: '#e39b1b', pianificata: '#ffffff' };
-  const STATO_LBL = { completa: 'Completa (F1–F7)', incorso: 'In corso', pianificata: 'Da rilevare' };
+  // si mostrano solo le AdS rilevate a terra: lo stato è "completa" (F1–F7) o "in corso"
+  const STATO_COL = { completa: '#2e8b57', incorso: '#e39b1b' };
+  const STATO_LBL = { completa: 'Completa (F1–F7)', incorso: 'In corso' };
   const SCHEDE = [
     ['f1_legno_morto_piedi', 'F1', 'Legno morto in piedi'],
     ['f2_legno_morto_terra', 'F2', 'Legno morto a terra'],
@@ -63,13 +64,30 @@
     const sch = Object.fromEntries((schedeBy[id] || []).map(s => [s.scheda, s]));
     const fatte = SCHEDE.slice(0, 7).filter(([k]) => sch[k] && sch[k].stato === 'completata').map(x => x[1]);
     const mancanti = SCHEDE.slice(0, 7).filter(([k]) => !(sch[k] && sch[k].stato === 'completata')).map(x => x[1]);
-    let stato = 'pianificata';
+    let stato = 'incorso';
     if (a) stato = fatte.length === 7 ? 'completa' : 'incorso';
     return { id, p, a, sch, fatte, mancanti, stato, foto: fotoBy[id] || [], dett: dettBy[id] || [] };
   }
-  const INFO = Object.fromEntries(punti.map(f => [f.properties.ads_id, infoAds(f.properties.ads_id)]));
-  // AdS dell'app senza punto del piano
-  const fuoriPiano = Object.keys(appBy).filter(k => !pianoById[k]);
+  // AdS realmente rilevate a terra: quelle con la scheda dell'app e il centro GPS (i doppioni non contano).
+  // Le AdS solo programmate non compaiono; la posizione è quella misurata col GPS.
+  const MISURATE = Object.keys(appBy).filter(k => !doppioneDi[k]).sort();
+  const INFO = Object.fromEntries(MISURATE.map(k => [k, infoAds(k)]));
+  L_.punti = { type: 'FeatureCollection', features: MISURATE.map(k => {
+    const i = INFO[k], a = i.a, p = i.p;
+    return { type: 'Feature', geometry: { type: 'Point', coordinates: [num(a.lon), num(a.lat)] }, properties: {
+      ads_id: k, strato: p.strato || '', tipologia_forestale: p.tipologia_forestale || a.tipologia_forestale || '', ruolo: p.ruolo || '',
+      punto_ascolto: +p.punto_ascolto ? 1 : 0, sito_n2000: p.sito_n2000 || '', comune: p.comune || '', data_rilievo: a.data ? String(a.data).slice(0, 10) : '',
+      precisione_gps_m: num(a.precisione_m), stato_rilievo: STATO_LBL[i.stato], schede_completate: i.fatte.length } };
+  }) };
+  // cerchi r = 13 m e transetti: solo per le AdS rilevate, spostati sul centro misurato col GPS
+  const sposta = (c, dx, dy) => typeof c[0] === 'number' ? [c[0] + dx, c[1] + dy] : c.map(x => sposta(x, dx, dy));
+  ['aree13', 'transetti'].forEach(k => {
+    if (!L_[k]) return;
+    L_[k] = { ...L_[k], features: L_[k].features.filter(f => INFO[f.properties.ads_id] && pianoById[f.properties.ads_id]).map(f => {
+      const id = f.properties.ads_id, a = INFO[id].a, pc = pianoById[id].geometry.coordinates;
+      return { ...f, geometry: { type: f.geometry.type, coordinates: sposta(f.geometry.coordinates, num(a.lon) - pc[0], num(a.lat) - pc[1]) } };
+    }) };
+  });
 
   /* ---------- mappa ---------- */
   const map = L.map('map', { zoomControl: true, preferCanvas: false }).setView([40.5, 16.7], 10);
@@ -112,7 +130,7 @@
     onEachFeature: (f, l) => l.bindPopup(() => popupDef(id, f.properties), { maxHeight: 340 }) });
 
   const LIV = [
-    { id: 'siti', nome: 'Siti Natura 2000 (ZSC)', on: true, col: '#1b5e20',
+    { id: 'siti', nome: 'Siti Natura 2000 (ZSC)', on: true, col: '#1b5e20', op: 0.03,
       layer: () => L.geoJSON(L_.siti, { pane: 'poligoni', style: f => ({ color: SITI_COL[f.properties.codice] || '#1b5e20', weight: 2.5, fill: true, fillOpacity: 0.03 }),
         onEachFeature: (f, l) => l.bindPopup(tipPoly(f.properties.codice + ' – ' + f.properties.denominazione, [['Tipo', f.properties.tipo_sito], ['Superficie', fmt(f.properties.area_ha_rsdi, 2) + ' ha'], ['Comuni', f.properties.comuni]])) }) },
     { id: 'zps', nome: 'ZPS', on: false, col: '#0d47a1',
@@ -139,13 +157,11 @@
       layer: () => L.geoJSON(L_.aree13, { pane: 'dettaglio', style: { color: '#ffeb3b', weight: 1.5, fillOpacity: 0.12 } }) },
     { id: 'transetti', nome: 'Transetti LIS 3 × 20 m', on: true, col: '#00e5ff', minZoom: 15,
       layer: () => L.geoJSON(L_.transetti, { pane: 'dettaglio', style: { color: '#00e5ff', weight: 2 } }) },
-    { id: 'gps', nome: 'Centri rilevati con GPS (app) e scostamento', on: true, col: '#ff6d00',
-      layer: () => layerGps() },
-    { id: 'punti', nome: 'Punti di campionamento (78)', on: true, col: '#2e8b57', fixed: true,
+    { id: 'punti', nome: `Aree di saggio rilevate a terra (${MISURATE.length})`, on: true, col: '#2e8b57', fixed: true,
       layer: () => layerPunti() }
   ];
 
-  /* punti del piano */
+  /* aree di saggio rilevate (centro GPS) */
   let tema = '';
   const markers = {};
   let temaScala = null;
@@ -164,16 +180,23 @@
     const vis = !visibili || visibili.has(i.id);
     const r = i.p.ruolo === 'principale' ? 7 : 5.5;
     return {
-      pane: 'punti', radius: sel ? r + 3 : r, color: sel ? '#00e5ff' : (i.stato === 'pianificata' ? '#1f2a24' : '#fff'),
+      pane: 'punti', radius: sel ? r + 3 : r, color: sel ? '#00e5ff' : '#fff',
       weight: sel ? 3 : (i.p.ruolo === 'principale' ? 2 : 1.5), dashArray: i.p.ruolo === 'principale' ? null : '2 2',
       fillColor: coloreAds(i), opacity: vis ? 1 : 0.15, fillOpacity: !vis ? 0.1 : i.p.ruolo === 'opzionale' ? 0.55 : 0.95
     };
   }
   function layerPunti() {
     const g = L.layerGroup();
-    punti.forEach(f => {
-      const i = INFO[f.properties.ads_id];
+    Object.keys(markers).forEach(k => delete markers[k]);
+    L_.punti.features.forEach(f => {
+      if (!f.geometry || f.geometry.type !== 'Point') return;
+      const i = INFO[f.properties?.ads_id];
       const [lon, lat] = f.geometry.coordinates;
+      if (!i) { // punto aggiunto dalla scheda Modifica
+        L.circleMarker([lat, lon], { pane: 'punti', radius: 6, color: '#fff', weight: 1.5, fillColor: '#888', fillOpacity: 0.95 })
+          .bindPopup(tipPoly(f.properties?.ads_id || 'Punto', Object.entries(f.properties || {}))).addTo(g);
+        return;
+      }
       if (+i.p.punto_ascolto === 1) L.circleMarker([lat, lon], { pane: 'punti', radius: 12, color: '#7b1fa2', weight: 1.5, fill: false, interactive: false }).addTo(g);
       const m = L.circleMarker([lat, lon], stileAds(i)).addTo(g);
       m.bindTooltip(i.id, { permanent: true, direction: 'right', offset: [8, 0], className: 'lbl' });
@@ -188,34 +211,54 @@
   }
   map.on('zoomend', aggiornaEtichette);
 
-  /* centri GPS dell'app */
-  const gpsMk = {};
-  function layerGps() {
-    const g = L.layerGroup();
-    Object.entries(appBy).forEach(([k, a]) => {
-      const ll = [num(a.lat), num(a.lon)];
-      const pl = pianoById[k];
-      if (pl) {
-        const sc = num(a.scostamento_m);
-        L.polyline([ll, [pl.geometry.coordinates[1], pl.geometry.coordinates[0]]], { pane: 'dettaglio', color: sc > 100 ? '#c0392b' : '#ff6d00', weight: 2, dashArray: '5 5' })
-          .bindTooltip(`Scostamento ${fmt(sc, 0)} m`).addTo(g);
-      }
-      const ic = L.divIcon({ className: '', html: '<div style="color:#ff6d00;font-size:20px;line-height:20px;text-shadow:0 0 2px #000,0 0 2px #000">★</div>', iconSize: [20, 20], iconAnchor: [10, 10] });
-      const m = L.marker(ll, { icon: ic, pane: 'punti' }).addTo(g)
-        .bindTooltip(`${esc(a.codice)} – centro GPS (±${fmt(a.precisione_m, 0)} m)`);
-      m.on('click', () => apriScheda(k, false));
-      gpsMk[k] = m;
-    });
-    return g;
-  }
-
   /* gestione livelli */
   const ON = {};
   const OP = {};
+
+  /* stili personalizzati: colori delle classi (cliccando il colore in legenda), colore del livello, contorno dei poligoni.
+     Restano salvati nel browser (localStorage) */
+  const STILI_KEY = 'nrl-webgis-stili';
+  let STILI = {};
+  try { STILI = JSON.parse(localStorage.getItem(STILI_KEY) || '{}') || {}; } catch (e) { STILI = {}; }
+  const salvaStili = () => { try { localStorage.setItem(STILI_KEY, JSON.stringify(STILI)); } catch (e) { /* solo per questa sessione */ } };
+  const LEG0 = {}, COL0 = {};
+  function personalizza(d, st) {
+    st = { ...st };
+    if (OP[d.id] != null && st.fillOpacity != null) st.fillOpacity = OP[d.id];
+    const s = STILI[d.id]; if (!s) return st;
+    if (s.fill) { if (st.fill === false) st.color = s.fill; else st.fillColor = s.fill; }
+    if (s.lvis === false) st.stroke = false;
+    else { if (s.lvis) st.stroke = true; if (s.lcol) st.color = s.lcol; if (s.lw) st.weight = +s.lw; }
+    return st;
+  }
+  // tipo di livello per i controlli di stile: poligoni con riempimento, linee (o poligoni senza riempimento), altro
+  function tipoStile(d) {
+    const o = ON[d.id]; if (!o || !o.layer.options || o.base === undefined) return '';
+    const f = (L_[d.id]?.features || [])[0]; if (!f || !f.geometry) return '';
+    const st = typeof o.base === 'function' ? o.base(f) : o.base || {};
+    return /Polygon/.test(f.geometry.type) && st.fill !== false ? 'poligoni' : /Polygon|LineString/.test(f.geometry.type) ? 'linee' : '';
+  }
+  function applicaStile(d) {
+    const o = ON[d.id]; if (!o || o.base === undefined) return;
+    const s = STILI[d.id] || {};
+    if (d.leg) Object.keys(d.leg).forEach(k => { d.leg[k] = (s.cls && s.cls[k]) || LEG0[d.id][k]; });
+    d.col = s.fill || (s.lvis !== false && s.lcol) || COL0[d.id];
+    o.layer.eachLayer(l => { if (l.feature && l.setStyle) l.setStyle(o.layer.options.style(l.feature)); });
+  }
   function costruisciLivello(d) {
     if (ON[d.id]) map.removeLayer(ON[d.id].layer);
+    if (!(d.id in COL0)) { COL0[d.id] = d.col; if (d.leg) LEG0[d.id] = { ...d.leg }; }
+    const s = STILI[d.id];
+    if (d.leg) Object.assign(d.leg, LEG0[d.id]);
+    if (d.leg && s && s.cls) Object.keys(s.cls).forEach(k => { if (k in d.leg) d.leg[k] = s.cls[k]; });
     const layer = d.layer(OP[d.id] ?? d.op);
     ON[d.id] = { layer, def: d };
+    if (layer.options && 'style' in layer.options && layer.eachLayer) {
+      const base = layer.options.style;
+      ON[d.id].base = base;
+      layer.options.style = f => personalizza(d, typeof base === 'function' ? base(f) : { ...base });
+      applicaStile(d);
+    }
     visibilitaZoom();
   }
   function visibilitaZoom() {
@@ -231,25 +274,59 @@
   function pannelloLivelli() {
     const box = $('#layerList'); box.innerHTML = '';
     [...LIV].reverse().forEach(d => {
-      OP[d.id] = d.op;
-      costruisciLivello(d); ON[d.id].attivo = d.on;
+      if (!(d.id in OP)) OP[d.id] = d.op;
+      const att = ON[d.id] ? ON[d.id].attivo : d.on;
+      costruisciLivello(d); ON[d.id].attivo = att;
       const row = document.createElement('div');
-      row.className = 'lyr';
-      row.innerHTML = `<label><input type="checkbox" ${d.on ? 'checked' : ''}><span class="sw" style="background:${d.col}"></span>${esc(d.nome)}${d.minZoom ? ' <small class="note">(da zoom ' + d.minZoom + ')</small>' : ''}</label>` +
-        (d.op != null ? `<input class="op" type="range" min="0" max="1" step="0.05" value="${d.op}" title="Trasparenza">` : '');
+      row.className = 'lyr'; row.dataset.id = d.id;
+      const ts = tipoStile(d);
+      row.innerHTML = `<label><input type="checkbox" ${att ? 'checked' : ''}><span class="sw" style="background:${d.col}"></span>${esc(d.nome)}${d.minZoom ? ' <small class="note">(da zoom ' + d.minZoom + ')</small>' : ''}</label>` +
+        (d.op != null ? `<input class="op" type="range" min="0" max="1" step="0.05" value="${OP[d.id]}" title="Trasparenza">` : '') +
+        (ts ? '<button class="ib" data-a="stile" title="Colori e contorni">✎</button>' : '');
       row.querySelector('input[type=checkbox]').onchange = e => { ON[d.id].attivo = e.target.checked; visibilitaZoom(); };
       const op = row.querySelector('.op');
       if (op) op.oninput = e => { OP[d.id] = +e.target.value; ON[d.id].layer.setStyle(f => ({ fillOpacity: OP[d.id] })); };
       box.appendChild(row);
       if (d.leg) {
+        // legenda: un clic sul colore di una classe lo cambia
         const lg = document.createElement('div'); lg.className = 'legsub';
-        lg.innerHTML = Object.entries(d.leg).map(([k, c]) => `<div><i style="background:${c}"></i>${esc(d.legLbl ? d.legLbl(k) : k + (d.id === 'strati' ? ' ' + (L_.strati.features.find(f => f.properties.strato === k)?.properties.tipologia_forestale || '') : ''))}</div>`).join('');
+        lg.innerHTML = Object.entries(d.leg).map(([k, c]) => `<div><input type="color" class="lc" data-k="${esc(k)}" value="${c}" title="Cambia il colore della classe">${esc(d.legLbl ? d.legLbl(k) : k + (d.id === 'strati' ? ' ' + (L_.strati.features.find(f => f.properties.strato === k)?.properties.tipologia_forestale || '') : ''))}</div>`).join('');
+        lg.querySelectorAll('.lc').forEach(inp => inp.oninput = () => {
+          const s = STILI[d.id] = STILI[d.id] || {}; (s.cls = s.cls || {})[inp.dataset.k] = inp.value;
+          applicaStile(d); salvaStili();
+        });
         box.appendChild(lg);
+      }
+      if (ts) {
+        const pn = document.createElement('div'); pn.className = 'stile'; pn.hidden = true;
+        box.appendChild(pn);
+        const disegna = () => {
+          const s = STILI[d.id] || {}, st0 = (() => { const f = L_[d.id].features[0]; const b = ON[d.id].base; return typeof b === 'function' ? b(f) : b || {}; })();
+          const hex = c => /^#[0-9a-f]{3}$/i.test(c || '') ? '#' + c.slice(1).split('').map(x => x + x).join('') : c;
+          const colLiv = hex(s.fill || (ts === 'linee' ? st0.color : st0.fillColor) || d.col);
+          pn.innerHTML = (!d.leg ? `<label>${ts === 'linee' ? 'Colore della linea' : 'Colore di riempimento'} <input type="color" data-s="fill" value="${colLiv}"></label>` : '') +
+            (ts === 'poligoni' ? `<label><input type="checkbox" data-s="lvis" ${s.lvis === false ? '' : 'checked'}> Contorno dei poligoni</label>
+              <label>Colore del contorno <input type="color" data-s="lcol" value="${hex(s.lcol || st0.color || '#333333')}"></label>` : '') +
+            `<label>Spessore della linea <input type="range" data-s="lw" min="0.5" max="6" step="0.5" value="${s.lw || st0.weight || 1}"></label>
+            <button class="lnk" data-s="reset">Ripristina lo stile originale</button>`;
+          pn.querySelectorAll('[data-s]').forEach(el => {
+            const k = el.dataset.s;
+            if (k === 'reset') { el.onclick = () => { delete STILI[d.id]; salvaStili(); pannelloLivelli(); applicaTema(); aggiornaEtichette(); }; return; }
+            el.oninput = () => {
+              const s = STILI[d.id] = STILI[d.id] || {};
+              s[k] = el.type === 'checkbox' ? el.checked : el.value;
+              applicaStile(d); salvaStili();
+              row.querySelector('.sw').style.background = d.col;
+            };
+          });
+        };
+        row.querySelector('[data-a=stile]').onclick = () => { pn.hidden = !pn.hidden; if (!pn.hidden) disegna(); };
       }
       if (d.id === 'punti') {
         const lg = document.createElement('div'); lg.className = 'legsub';
         lg.innerHTML = Object.entries(STATO_COL).map(([k, c]) => `<div><i style="background:${c};border:1px solid #333;border-radius:50%"></i>${STATO_LBL[k]}</div>`).join('') +
           '<div><i style="border:2px dashed #333;border-radius:50%"></i>Riserva / opzionale (bordo tratteggiato)</div>' +
+          '<div class="note">Posizione: centro misurato col GPS in campo.</div>' +
           '<div><i style="border:2px solid #7b1fa2;border-radius:50%"></i>Punto d\'ascolto (F8)</div>';
         box.appendChild(lg);
       }
@@ -263,48 +340,6 @@
       bl.appendChild(r);
     });
     if (PUB) bl.insertAdjacentHTML('beforeend', '<p class="note">Nella versione pubblicata le mappe di base online (ortofoto, OpenStreetMap) non sono disponibili. Per orientarti accendi comuni, uso del suolo o carta forestale.</p>');
-  }
-
-  /* ---------- avanzamento ---------- */
-  function avanzamento() {
-    const all = Object.values(INFO);
-    const princ = all.filter(i => i.p.ruolo === 'principale');
-    const comp = princ.filter(i => i.stato === 'completa').length;
-    const inc = all.filter(i => i.stato === 'incorso').length;
-    const nFoto = R.Foto.length, nEl = R.Dettaglio_elementi.length;
-    const pct = Math.round(100 * comp / princ.length);
-    $('#kpis').innerHTML = `
-      <div class="kpi wide"><b>${comp} / ${princ.length} <small style="font-size:14px;color:var(--muted)">(${pct}%)</small></b><span>AdS principali complete (F1–F7)</span>
-        <div class="bar"><i style="width:${pct}%;background:var(--ok)"></i><i style="width:${100 * princ.filter(i => i.stato === 'incorso').length / princ.length}%;background:var(--wip)"></i></div></div>
-      <div class="kpi"><b>${Object.keys(appBy).length}</b><span>AdS con scheda app (${inc} in corso)</span></div>
-      <div class="kpi"><b>${R.Schede.length}</b><span>schede compilate</span></div>
-      <div class="kpi"><b>${nEl.toLocaleString('it-IT')}</b><span>elementi di dettaglio</span></div>
-      <div class="kpi"><b>${nFoto}</b><span>fotografie</span></div>`;
-    const ps = $('#perStrato'); ps.innerHTML = '';
-    Object.keys(STRATI).forEach(s => {
-      const g = all.filter(i => i.p.strato === s);
-      const pr = g.filter(i => i.p.ruolo === 'principale');
-      const n = pr.length || g.length;
-      const c = (pr.length ? pr : g).filter(i => i.stato === 'completa').length;
-      const w = (pr.length ? pr : g).filter(i => i.stato === 'incorso').length;
-      const tip = g[0]?.p.tipologia_forestale || '';
-      const d = document.createElement('div'); d.className = 'row';
-      d.innerHTML = `<span class="sw" style="background:${STRATI[s]}"></span><span class="nm">${s}<small>${esc(tip)}</small></span><span class="val">${c}/${n}${pr.length ? '' : ' opz.'}</span>
-        <div class="bar"><i style="width:${100 * c / n}%;background:var(--ok)"></i><i style="width:${100 * w / n}%;background:var(--wip)"></i></div>`;
-      d.onclick = () => { const f = L_.strati.features.find(f => f.properties.strato === s); if (f) map.fitBounds(L.geoJSON(f).getBounds(), { padding: [30, 30] }); };
-      ps.appendChild(d);
-    });
-    const pst = $('#perSito'); pst.innerHTML = '';
-    L_.siti.features.forEach(f => {
-      const cod = f.properties.codice;
-      const g = all.filter(i => i.p.sito_n2000 === cod);
-      const c = g.filter(i => i.stato !== 'pianificata').length;
-      const d = document.createElement('div'); d.className = 'row';
-      d.innerHTML = `<span class="sw" style="background:${SITI_COL[cod]}"></span><span class="nm">${esc(f.properties.denominazione)}<small>${cod} · ${fmt(f.properties.area_ha_rsdi, 0)} ha</small></span><span class="val">${c}/${g.length} AdS</span>
-        <div class="bar"><i style="width:${g.length ? 100 * c / g.length : 0}%;background:var(--ok)"></i></div>`;
-      d.onclick = () => map.fitBounds(L.geoJSON(f).getBounds(), { padding: [20, 20] });
-      pst.appendChild(d);
-    });
   }
 
   /* ---------- tematizzazione ---------- */
@@ -334,27 +369,6 @@
     Object.entries(markers).forEach(([id, m]) => m.setStyle(stileAds(INFO[id], id === selId)));
   }
 
-  /* ---------- controlli di qualità ---------- */
-  function controlli() {
-    const out = [];
-    Object.values(INFO).filter(i => i.a).forEach(i => {
-      const sc = num(i.a.scostamento_m), pr = num(i.a.precisione_m);
-      if (sc > 30) out.push({ id: i.id, bad: sc > 100, t: `scostamento dal punto pianificato ${fmt(sc, 0)} m` });
-      if (pr > 30) out.push({ id: i.id, bad: pr > 100, t: `precisione GPS del centro ±${fmt(pr, 0)} m` });
-      if (i.mancanti.length) out.push({ id: i.id, t: `schede non completate: ${i.mancanti.join(', ')}` });
-      const gen = i.dett.filter(d => /^ALT[LC]$/.test(d.specie) && d.scheda === 'f5_carbonio').length;
-      if (gen) out.push({ id: i.id, t: `${gen} piante con codice specie generico (ALTL/ALTC)` });
-      const imp = i.dett.filter(d => num(d.altezza_lunghezza) > 45 || num(d.diametro) > 150);
-      if (imp.length) out.push({ id: i.id, bad: true, t: `${imp.length} valori impossibili (h > 45 m o d > 150 cm)` });
-    });
-    fuoriPiano.forEach(k => out.push({ id: k, bad: !doppioneDi[k], t: doppioneDi[k] ? `doppione di ${doppioneDi[k]} (stesso punto del piano, non conteggiato)` : 'scheda app senza punto del piano' }));
-    out.sort((a, b) => (b.bad ? 1 : 0) - (a.bad ? 1 : 0));
-    $('#qc').innerHTML = out.length ? out.map(o => `<div class="qc-item ${o.bad ? 'bad' : ''}" data-id="${esc(o.id)}"><b>${esc(o.id)}</b>${esc(o.t)}</div>`).join('')
-      : '<div class="note">Nessuna anomalia.</div>';
-    $('#qc').onclick = e => { const it = e.target.closest('.qc-item'); if (it && INFO[it.dataset.id]) apriScheda(it.dataset.id, true); };
-    return out;
-  }
-
   /* ---------- elenco AdS ---------- */
   function initElenco() {
     const fs = $('#fStrato');
@@ -373,18 +387,18 @@
     const l = filtrate();
     $('#nList').textContent = `${l.length} aree di saggio`;
     $('#list').innerHTML = l.map(i => `<li data-id="${esc(i.id)}" class="${i.id === selId ? 'sel' : ''}">
-      <span class="dot" style="background:${STATO_COL[i.stato] === '#ffffff' ? '#e6e6e6' : STATO_COL[i.stato]}"></span>
+      <span class="dot" style="background:${STATO_COL[i.stato]}"></span>
       <span><span class="c">${esc(i.id)}</span> <span class="s">${esc(i.p.ruolo)}${+i.p.punto_ascolto ? ' · ascolto' : ''}</span><br><span class="s">${esc(i.p.comune)} · ${esc(i.p.sito_nome)}</span></span>
-      <span class="pill ${i.stato}">${i.stato === 'pianificata' ? 'da rilevare' : i.stato === 'completa' ? 'completa' : i.fatte.length + '/7'}</span></li>`).join('');
+      <span class="pill ${i.stato}">${i.stato === 'completa' ? 'completa' : i.fatte.length + '/7'}</span></li>`).join('');
     // evidenzia sulla mappa solo i filtrati
     visibili = new Set(l.map(i => i.id));
     Object.entries(markers).forEach(([id, m]) => m.setStyle(stileAds(INFO[id], id === selId)));
   }
   function esportaCsv() {
-    const cols = ['ads_id', 'strato', 'ruolo', 'punto_ascolto', 'sito_n2000', 'comune', 'lat_pian', 'lon_pian', 'stato_rilievo', 'schede_completate', 'schede_mancanti', 'data', 'rilevatore', 'lat_gps', 'lon_gps', 'precisione_m', 'scostamento_m',
+    const cols = ['ads_id', 'strato', 'ruolo', 'punto_ascolto', 'sito_n2000', 'comune', 'stato_rilievo', 'schede_completate', 'schede_mancanti', 'data', 'rilevatore', 'lat_gps', 'lon_gps', 'precisione_m',
       ...SCHEDE.slice(0, 7).map(s => s[1])];
-    const rows = filtrate().map(i => [i.id, i.p.strato, i.p.ruolo, i.p.punto_ascolto, i.p.sito_n2000, i.p.comune, i.p.lat_pian, i.p.lon_pian, i.stato, i.fatte.join(' '), i.a ? i.mancanti.join(' ') : '',
-      i.a?.data, i.a?.nome_rilevatore, i.a?.lat, i.a?.lon, i.a?.precisione_m, i.a?.scostamento_m, ...SCHEDE.slice(0, 7).map(s => i.sch[s[0]]?.valore_indicatore ?? '')]);
+    const rows = filtrate().map(i => [i.id, i.p.strato, i.p.ruolo, i.p.punto_ascolto, i.p.sito_n2000, i.p.comune, i.stato, i.fatte.join(' '), i.a ? i.mancanti.join(' ') : '',
+      i.a?.data, i.a?.nome_rilevatore, i.a?.lat, i.a?.lon, i.a?.precisione_m, ...SCHEDE.slice(0, 7).map(s => i.sch[s[0]]?.valore_indicatore ?? '')]);
     const csv = [cols, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     if (PUB) { // i download non sono consentiti nella pagina pubblicata: copia negli appunti
       const b = $('#btnCsv');
@@ -411,10 +425,8 @@
     $('#detail').scrollTop = 0;
     map.invalidateSize();
     if (zoom) {
-      const pts = [];
-      if (i.p.lat_pian) pts.push([i.p.lat_pian, i.p.lon_pian]);
-      if (i.a) pts.push([num(i.a.lat), num(i.a.lon)]);
-      if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 16)); else if (pts.length) map.fitBounds(pts, { padding: [80, 80], maxZoom: 17 });
+      const m = markers[id];
+      if (m) map.setView(m.getLatLng(), Math.max(map.getZoom(), 16)); else if (i.a) map.setView([num(i.a.lat), num(i.a.lon)], Math.max(map.getZoom(), 16));
     }
     document.querySelectorAll('#list li').forEach(li => li.classList.toggle('sel', li.dataset.id === id));
     $('#detBody').querySelectorAll('.gal figure').forEach(fg => fg.onclick = () => apriLb(i, +fg.dataset.k));
@@ -426,17 +438,16 @@
     let h = `<h2>${esc(i.id)}</h2><div class="tipo">${esc(p.tipologia_forestale || a?.tipologia_forestale || '')}</div>
       <div class="tags"><span class="pill ${i.stato}">${STATO_LBL[i.stato]}</span>${p.ruolo ? `<span class="pill">${esc(p.ruolo)}</span>` : ''}${+p.punto_ascolto ? '<span class="pill">punto d\'ascolto</span>' : ''}${p.strato ? `<span class="pill" style="background:${STRATI[p.strato]}22;color:${STRATI[p.strato]}">${esc(p.strato)}</span>` : ''}${!i.p.ads_id ? '<span class="pill warn">fuori piano</span>' : ''}</div>`;
     if (p.ads_id) {
-      h += '<h3>Piano di campionamento</h3>' + dl([
+      h += '<h3>Inquadramento</h3>' + dl([
         ['Sito', `${p.sito_n2000} – ${p.sito_nome}`], ['Comune', p.comune], ['Habitat atteso', p.habitat_atteso], ['Habitat RSDI', p.habitat_rsdi],
-        ['Carta forestale', p.carta_forestale], ['Uso suolo CTR', p.uso_suolo_ctr], ['Coord. pianificate', `${p.lat_pian}, ${p.lon_pian}`], ['UTM 33N', `${p.x_pian} E · ${p.y_pian} N`],
-        ['Classe di degrado', p.classe_degrado], ['Stato QField', p.stato]]);
+        ['Carta forestale', p.carta_forestale], ['Uso suolo CTR', p.uso_suolo_ctr], ['Classe di degrado', p.classe_degrado]]);
     }
     if (a) {
-      const sc = num(a.scostamento_m), pr = num(a.precisione_m);
+      const pr = num(a.precisione_m);
       const flag = (v, s) => v > s ? ` <span class="pill warn">&gt; ${s} m</span>` : '';
       h += '<h3>Rilievo (app NRL)</h3>' + dl([
         ['Data', a.data], ['Rilevatore', a.nome_rilevatore || a.rilevatore], ['Località', a.localita], ['Centro GPS', `${(+a.lat).toFixed(6)}, ${(+a.lon).toFixed(6)}`],
-        ['Precisione GPS', pr != null ? `±${fmt(pr, 0)} m${flag(pr, 30)}` : null, true], ['Scostamento', sc != null ? `${fmt(sc, 0)} m${flag(sc, 30)}` : null, true],
+        ['Precisione GPS', pr != null ? `±${fmt(pr, 0)} m${flag(pr, 30)}` : null, true],
         ['Quota', a.quota ? a.quota + ' m' : ''], ['Esposizione', a.esposizione], ['Pendenza', a.pendenza !== '' ? a.pendenza + '°' : ''],
         ['Categoria forestale', a.categoria_forestale], ['Governo / stadio', [a.forma_governo, a.stadio].filter(Boolean).join(' · ')], ['Copertura', a.copertura_pct ? a.copertura_pct + ' %' : ''],
         ['Età stimata', a.eta_stimata ? a.eta_stimata + ' anni' : ''], ['Habitat rilevato', a.habitat], ['Disturbi', a.disturbi], ['Stato scheda', a.stato], ['Sincronizzato', (a.sincronizzato || '').replace('T', ' ').slice(0, 16)]]);
@@ -466,7 +477,7 @@
     }
     h += '<div class="btns"><button class="btn sec zoomto">Zoom sull\'area</button>' +
       (p.link_scheda ? `<a class="btn" href="${esc(p.link_scheda)}" target="_blank" rel="noopener">Apri nell'app NRL</a>` : '') +
-      (p.lat_pian ? `<a class="btn sec" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat_pian},${p.lon_pian}" target="_blank" rel="noopener">Navigatore</a>` : '') + '</div>';
+      (a && num(a.lat) != null ? `<a class="btn sec" href="https://www.google.com/maps/dir/?api=1&destination=${num(a.lat)},${num(a.lon)}" target="_blank" rel="noopener">Navigatore</a>` : '') + '</div>';
     return h;
   }
   $('#detClose').onclick = () => {
@@ -522,7 +533,10 @@
   window.NRL = {
     map, L_, R, LIV, ON, INFO, SCHEDE, STRATI, STATO_COL, STATO_LBL, PUB, esc, fmt, apriScheda, visibilitaZoom, coloreDef, popupDef,
     // ridisegna un livello del progetto dopo che i suoi dati (L_[id]) sono stati sostituiti, conservando acceso/spento
-    ricostruisci: id => { const d = LIV.find(x => x.id === id); if (!d) return; const att = ON[id] ? ON[id].attivo : d.on; costruisciLivello(d); ON[id].attivo = att; visibilitaZoom(); },
+    ricostruisci: id => { const d = LIV.find(x => x.id === id); if (!d) return; const att = ON[id] ? ON[id].attivo : d.on; costruisciLivello(d); ON[id].attivo = att; visibilitaZoom(); if (id === 'punti') { applicaTema(); aggiornaEtichette(); } },
+    // stile (personalizzato) di un elemento di un livello del progetto, per l'editor
+    spuntaLivello: (id, v) => { const c = document.querySelector(`#layerList .lyr[data-id="${id}"] input[type=checkbox]`); if (c) c.checked = !!v; },
+    stileDi: (id, f) => { const o = ON[id]; return o && o.layer.options && typeof o.layer.options.style === 'function' ? o.layer.options.style(f) : null; },
     base: () => baseCorrente,
     baseNome: () => Object.keys(BASI).find(k => BASI[k] === baseCorrente) || '',
     etichette: forza => { const show = forza ?? map.getZoom() >= 13; Object.values(markers).forEach(m => { const t = m.getTooltip(); if (t) t.setOpacity(show ? 1 : 0); }); }
@@ -530,9 +544,7 @@
 
   /* ---------- avvio ---------- */
   pannelloLivelli();
-  avanzamento();
   initTema();
-  controlli();
   initElenco();
   aggiornaEtichette();
   map.fitBounds(L.geoJSON(L_.siti).getBounds(), { padding: [20, 20] });

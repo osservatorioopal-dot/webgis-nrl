@@ -204,15 +204,15 @@
         ads_id: i.id, strato: p.strato, tipologia_forestale: p.tipologia_forestale, ruolo: p.ruolo, punto_ascolto: +p.punto_ascolto ? 'sì' : 'no',
         sito_n2000: p.sito_n2000, sito_nome: p.sito_nome, comune: p.comune, habitat_atteso: p.habitat_atteso,
         stato_rilievo: STATO_LBL[i.stato], schede_completate: i.fatte.length, schede_mancanti: i.a ? i.mancanti.join(' ') : '',
-        data_rilievo: a.data ? String(a.data).slice(0, 10) : '', precisione_gps_m: a.precisione_m, scostamento_m: a.scostamento_m, n_foto: i.foto.length
+        data_rilievo: a.data ? String(a.data).slice(0, 10) : '', precisione_gps_m: a.precisione_m, n_foto: i.foto.length
       };
       SCHEDE.forEach(([k, c]) => { r[c] = i.sch[k] ? i.sch[k].valore_indicatore : ''; });
-      const ll = p.lat_pian ? L.latLng(+p.lat_pian, +p.lon_pian) : null;
+      const ll = a.lat != null && a.lat !== '' ? L.latLng(+a.lat, +a.lon) : null; // centro misurato col GPS
       return { props: r, ll, ads: i.id };
     });
   }
   function fonti() {
-    return [{ id: 'ads', nome: 'Aree di saggio (piano + rilievi)', righe: righeAds }]
+    return [{ id: 'ads', nome: 'Aree di saggio rilevate a terra', righe: righeAds }]
       .concat(FONTI_PROGETTO.filter(([k]) => L_[k]).map(([k, n]) => ({ id: k, nome: n, righe: () => L_[k].features.map(f => ({ props: f.properties || {}, f })) })))
       .concat(IMP.map(d => ({ id: d.id, nome: d.nome + ' (importato)', righe: () => d.gj.features.map(f => ({ props: f.properties || {}, f })) })));
   }
@@ -360,8 +360,8 @@
     const ads = $('#pAds').value.trim().toUpperCase();
     if (ads) {
       const i = INFO[ads];
-      if (!i || !i.p.lat_pian) { $('#pAds').setCustomValidity('Area di saggio non trovata'); $('#pAds').reportValidity(); return; }
-      centro = L.latLng(+i.p.lat_pian, +i.p.lon_pian);
+      if (!i || !i.a) { $('#pAds').setCustomValidity('Area di saggio non trovata'); $('#pAds').reportValidity(); return; }
+      centro = L.latLng(+i.a.lat, +i.a.lon);
     }
     $('#pAds').setCustomValidity('');
     const leg = $('#pLeg').checked, coo = $('#pCoo').checked;
@@ -446,7 +446,7 @@
         return;
       }
       const lin = d.id === 'zps' || d.id === 'comuni' || d.id === 'transetti';
-      voci.push(`<div class="lg-i"><i style="${lin ? `border-top:2px ${d.id === 'transetti' ? 'solid' : 'dashed'} ${d.col};height:0;margin-top:5px` : d.id === 'gps' ? `background:none;color:${d.col};font-style:normal;font-size:12px;line-height:10px;text-align:center` : `background:${d.col}33;border:1.5px solid ${d.col}`}">${d.id === 'gps' ? '★' : ''}</i>${esc(d.nome)}</div>`);
+      voci.push(`<div class="lg-i"><i style="${lin ? `border-top:2px ${d.id === 'transetti' ? 'solid' : 'dashed'} ${d.col};height:0;margin-top:5px` : `background:${d.col}33;border:1.5px solid ${d.col}`}"></i>${esc(d.nome)}</div>`);
     });
     IMP.filter(d => d.attivo && d.layer.getBounds().isValid() && b.intersects(d.layer.getBounds())).forEach(d => voci.push(`<div class="lg-i"><i style="background:${d.col}55;border:1.5px solid ${d.col}"></i>${esc(d.nome)}</div>`));
     if (evid && RIS.length) voci.push('<div class="lg-i"><i style="border:2.5px solid #ffea00;background:none"></i>Risultato della query</div>');

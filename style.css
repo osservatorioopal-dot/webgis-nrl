@@ -221,3 +221,14 @@ table.edt td:first-child { color: var(--muted); width: 38%; overflow: hidden; te
 table.edt input { width: 100%; box-sizing: border-box; padding: 3px 5px; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; }
 table.edt input[readonly] { background: #f3f3f3; color: var(--muted); }
 #tab-download .lyr .btn, #tab-modifica .lyr .btn { padding: 5px 9px; font-size: 12px; }
+
+/* stili personalizzabili dei livelli */
+.legsub input.lc { width: 16px; height: 14px; padding: 0; border: 1px solid #0003; border-radius: 3px; cursor: pointer; vertical-align: middle; margin-right: 6px; background: none; }
+.legsub input.lc::-webkit-color-swatch-wrapper { padding: 0; }
+.legsub input.lc::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.stile { background: #f4f7f5; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 2px 0 8px 22px; font-size: 12px; display: grid; gap: 6px; }
+.stile label { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.stile input[type=color] { width: 34px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+.stile input[type=range] { width: 110px; }
+.stile .lnk { justify-self: start; font-size: 12px; }
+.stile[hidden] { display: none; }

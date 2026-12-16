@@ -193,6 +193,7 @@
      ============================================================ */
   const FONTI_PROGETTO = [
     ['siti', 'Siti Natura 2000 (ZSC)'], ['zps', 'ZPS'], ['strati', 'Strati forestali'], ['habitat', 'Habitat Natura 2000 (RSDI)'],
+    ['cartafor_def', 'Carta forestale definitiva'], ['usosuolo_def', 'Uso del suolo definitivo'],
     ['cartafor', 'Carta forestale regionale'], ['usosuolo', 'Uso del suolo CTR'], ['comuni', 'Comuni interessati'],
     ['aree13', 'Aree di saggio r = 13 m'], ['transetti', 'Transetti LIS']
   ];
@@ -343,7 +344,7 @@
   $('#pAdsL').innerHTML = Object.keys(INFO).sort().map(k => `<option value="${esc(k)}">`).join('');
   $('#pSca').onchange = e => { $('#pScaXw').hidden = e.target.value !== 'x'; };
   // campi categoriali dei livelli con legenda, per mostrare in stampa solo le classi presenti nel riquadro
-  const CAMPO_LEG = { strati: 'strato', habitat: 'habcode', cartafor: 'categoria', usosuolo: 'clc_nome' };
+  const CAMPO_LEG = { strati: 'strato', habitat: 'habcode', cartafor: 'categoria', usosuolo: 'clc_nome', cartafor_def: 'tipologia', usosuolo_def: 'uso_cod' };
   let P = null;
 
   function zoomPerScala(scala, lat) {
@@ -495,6 +496,9 @@
   }
   $('#pApri').onclick = apriLayout;
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && P) chiudiLayout(); });
+
+  // per modifica.js (modifica dei vettori, download)
+  N.strumenti = { IMP, ll2utm, utm2ll, aggiornaFonti, cambiaFonte, ricreaImp: ricrea, salvaImp, disegnaImp, normalizza, riproiettaSeServe };
 
   /* ---------- avvio ---------- */
   disegnaImp();

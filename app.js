@@ -3,7 +3,8 @@
    generati da strumenti/aggiorna_dati_webgis.pl. Foto lette da ../02_DATI/foto_app/<codice>/. */
 (function () {
   'use strict';
-  const L_ = window.NRL_LAYERS, R = window.NRL_RILIEVI;
+  // window.NRL_DEFINITIVI (dati/definitivi_carta_forestale.js e dati/definitivi_uso_suolo.js): carta forestale e uso del suolo definitivi (shapefile di 08_CARTA_FORESTALE/risultati/definitivi)
+  const L_ = Object.assign({}, window.NRL_LAYERS, window.NRL_DEFINITIVI || {}), R = window.NRL_RILIEVI;
   // versione pubblicata come artifact (window.NRL_PUBBLICATO): niente immagini esterne (mappe di base, anteprime Drive), foto solo come link a Drive
   const PUB = !!window.NRL_PUBBLICATO;
   // sito pubblico (GitHub Pages): window.NRL_SITO = { fotoBase: 'foto_app/' } -> foto scaricate dal sito, le altre come link a Drive
@@ -95,6 +96,21 @@
   const cfCol = cat(L_.cartafor.features.map(f => f.properties.categoria), PAL);
   const usCol = cat(L_.usosuolo.features.map(f => f.properties.clc_nome), PAL.slice(4));
 
+  // carta forestale definitiva: colore per tipologia; uso del suolo definitivo: colori di tipo CORINE per codice
+  const CFD_COL = { 'Lecceta': '#1b5e20', 'Macchia a leccio': '#4c8c2b', 'Querceto mesofilo/meso-termofilo': '#7a9a01', 'Macchia a querce': '#b5c45a',
+    'Pineta mediterranea': '#00897b', 'Formazione igrofila': '#1565c0', 'Macchia di igrofile': '#64b5f6', 'Macchia mediterranea': '#8bc34a', 'Gariga': '#d7c27a' };
+  const USD_COL = { '1': '#e6004d', '2.1.1': '#ffe680', '2.2': '#f2a64d', '2.2.3': '#c08a00', '3.1': '#1b7a1b', '3.1.1': '#59b300', '3.2.1': '#e6f28c',
+    '3.2.3': '#8fbf3f', '3.2.4': '#a6e6c0', '3.3.1': '#f0e6c8', '3.3.2': '#b0b0b0', '3.3.3': '#d7c9a0', '5.1': '#80b3ff', '5.2.3': '#4d88cc' };
+  const usdNome = k => (L_.usosuolo_def?.features.find(f => f.properties.uso_cod === k)?.properties.uso_suolo) || '';
+  const coloreDef = (id, p) => id === 'cartafor_def' ? (CFD_COL[p.tipologia] || '#999') : (USD_COL[p.uso_cod] || '#999');
+  const popupDef = (id, p) => id === 'cartafor_def'
+    ? tipPoly(p.tipologia + ' – ' + p.struttura, [['Codice', p.id], ['Sito', p.sito], ['Altezza media', p.alt_med_m != null ? fmt(p.alt_med_m, 1) + ' m' : ''], ['Copertura', p.cop_pct != null ? fmt(p.cop_pct, 0) + ' %' : ''],
+      ['Specie dominanti', p.spec_dom], ['Specie secondarie', p.spec_sec], ['Forma di governo', p.governo], ['AdS di riferimento', p.ads_rif], ['Fonte', p.fonte], ['Attendibilità', p.attendib], ['Controllo', p.controllo], ['Superficie', fmt(p.area_ha, 2) + ' ha']])
+    : tipPoly(p.uso_cod + ' ' + p.uso_suolo, [['Codice', p.id], ['Sito', p.sito + (p.sito_nome ? ' – ' + p.sito_nome : '')], ['Attendibilità', p.attendib != null ? fmt(p.attendib, 2) : ''], ['Da verificare', p.da_verif == null ? '' : +p.da_verif ? 'sì' : 'no'],
+      ['Criterio', p.criterio], ['Fisionomia', p.fisionom], ['Altezza CHM media', p.chm_med_m != null ? fmt(p.chm_med_m, 1) + ' m' : ''], ['Modifica', p.mod_v4], ['Superficie', fmt(p.area_ha, 2) + ' ha']]);
+  const layerDef = id => o => L.geoJSON(L_[id], { pane: 'poligoni', style: f => ({ color: id === 'cartafor_def' ? '#1d3b1d' : '#555', weight: 0.5, fillColor: coloreDef(id, f.properties), fillOpacity: o }),
+    onEachFeature: (f, l) => l.bindPopup(() => popupDef(id, f.properties), { maxHeight: 340 }) });
+
   const LIV = [
     { id: 'siti', nome: 'Siti Natura 2000 (ZSC)', on: true, col: '#1b5e20',
       layer: () => L.geoJSON(L_.siti, { pane: 'poligoni', style: f => ({ color: SITI_COL[f.properties.codice] || '#1b5e20', weight: 2.5, fill: true, fillOpacity: 0.03 }),
@@ -114,6 +130,8 @@
     { id: 'usosuolo', nome: 'Uso del suolo CTR (classi forestali)', on: false, col: '#d95f02', leg: usCol, op: 0.5,
       layer: o => L.geoJSON(L_.usosuolo, { pane: 'poligoni', style: f => ({ color: usCol[f.properties.clc_nome], weight: 0.6, fillColor: usCol[f.properties.clc_nome], fillOpacity: o }),
         onEachFeature: (f, l) => l.bindPopup(tipPoly(f.properties.clc_def + ' ' + f.properties.clc_nome, [['Superficie', fmt(f.properties.area_ha, 2) + ' ha'], ['Sito', f.properties.codice]])) }) },
+    ...(L_.usosuolo_def ? [{ id: 'usosuolo_def', nome: 'Uso del suolo definitivo (fotointerpretazione)', on: false, col: '#c08a00', leg: USD_COL, op: 0.55, legLbl: k => k + ' ' + usdNome(k), layer: layerDef('usosuolo_def') }] : []),
+    ...(L_.cartafor_def ? [{ id: 'cartafor_def', nome: 'Carta forestale definitiva', on: false, col: '#1b5e20', leg: CFD_COL, op: 0.6, layer: layerDef('cartafor_def') }] : []),
     { id: 'comuni', nome: 'Comuni interessati', on: false, col: '#555',
       layer: () => L.geoJSON(L_.comuni, { pane: 'poligoni', style: { color: '#444', weight: 1, dashArray: '2 4', fill: false },
         onEachFeature: (f, l) => { l.bindTooltip(f.properties.comune, { sticky: true }); } }) },
@@ -502,7 +520,9 @@
 
   /* ---------- interfaccia per strumenti.js (query, livelli importati, stampa) ---------- */
   window.NRL = {
-    map, L_, R, LIV, ON, INFO, SCHEDE, STRATI, STATO_COL, STATO_LBL, PUB, esc, fmt, apriScheda, visibilitaZoom,
+    map, L_, R, LIV, ON, INFO, SCHEDE, STRATI, STATO_COL, STATO_LBL, PUB, esc, fmt, apriScheda, visibilitaZoom, coloreDef, popupDef,
+    // ridisegna un livello del progetto dopo che i suoi dati (L_[id]) sono stati sostituiti, conservando acceso/spento
+    ricostruisci: id => { const d = LIV.find(x => x.id === id); if (!d) return; const att = ON[id] ? ON[id].attivo : d.on; costruisciLivello(d); ON[id].attivo = att; visibilitaZoom(); },
     base: () => baseCorrente,
     baseNome: () => Object.keys(BASI).find(k => BASI[k] === baseCorrente) || '',
     etichette: forza => { const show = forza ?? map.getZoom() >= 13; Object.values(markers).forEach(m => { const t = m.getTooltip(); if (t) t.setOpacity(show ? 1 : 0); }); }

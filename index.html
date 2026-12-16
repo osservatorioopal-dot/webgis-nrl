@@ -25,6 +25,8 @@
       <button data-tab="livelli">Livelli</button>
       <button data-tab="query">Query</button>
       <button data-tab="stampa">Stampa</button>
+      <button data-tab="modifica">Modifica</button>
+      <button data-tab="download">Download</button>
     </nav>
 
     <section class="tab on" id="tab-avanz">
@@ -113,6 +115,9 @@
       <label class="chk"><input type="checkbox" id="pEti" checked> Etichette delle AdS sempre visibili</label>
       <div class="btns"><button class="btn" id="pApri">Apri il layout di stampa</button></div>
     </section>
+    <section class="tab" id="tab-modifica"></section>
+
+    <section class="tab" id="tab-download"></section>
   </aside>
 
   <main class="mapwrap">
@@ -136,8 +141,11 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="dati/layers.js"></script>
 <script src="dati/rilievi.js"></script>
+<script src="dati/definitivi_carta_forestale.js"></script>
+<script src="dati/definitivi_uso_suolo.js"></script>
 <script>window.NRL_SITO = { fotoBase: 'foto_app/', mini: true };</script>
 <script src="app.js"></script>
 <script src="strumenti.js"></script>
+<script src="modifica.js"></script>
 </body>
 </html>

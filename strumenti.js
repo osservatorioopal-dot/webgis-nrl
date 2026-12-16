@@ -83,13 +83,13 @@
     r.onupgradeneeded = () => r.result.createObjectStore(ST, { keyPath: 'id' });
     r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
   });
-  async function salvaImp(d) { try { const db = await apriDb(); db.transaction(ST, 'readwrite').objectStore(ST).put({ id: d.id, nome: d.nome, gj: d.gj, col: d.col, op: d.op }); } catch (e) { /* solo per questa sessione */ } }
+  async function salvaImp(d) { try { const db = await apriDb(); db.transaction(ST, 'readwrite').objectStore(ST).put({ id: d.id, nome: d.nome, gj: d.gj, col: d.col, op: d.op, lvis: d.lvis, lcol: d.lcol, lw: d.lw, fvis: d.fvis }); } catch (e) { /* solo per questa sessione */ } }
   async function togliImpDb(id) { try { const db = await apriDb(); db.transaction(ST, 'readwrite').objectStore(ST).delete(id); } catch (e) { /* niente */ } }
   async function caricaSalvati() {
     try {
       const db = await apriDb();
       const r = db.transaction(ST).objectStore(ST).getAll();
-      r.onsuccess = () => { r.result.forEach(x => aggiungiImp(x.nome, x.gj, { id: x.id, col: x.col, op: x.op, salva: false, zoom: false })); };
+      r.onsuccess = () => { r.result.forEach(x => aggiungiImp(x.nome, x.gj, { id: x.id, col: x.col, op: x.op, lvis: x.lvis, lcol: x.lcol, lw: x.lw, fvis: x.fvis, salva: false, zoom: false })); };
     } catch (e) { /* niente */ }
   }
 
@@ -100,8 +100,10 @@
   function layerImp(d) {
     return L.geoJSON(d.gj, {
       pane: 'poligoni',
-      style: () => ({ color: d.col, weight: 2, fillColor: d.col, fillOpacity: d.op }),
-      pointToLayer: (f, ll) => L.circleMarker(ll, { pane: 'dettaglio', radius: 5, color: '#fff', weight: 1.5, fillColor: d.col, fillOpacity: 0.95 }),
+      // d.col = riempimento (e linee); contorno: d.lvis (visibile), d.lcol (colore), d.lw (spessore)
+      style: f => /Line/.test(f.geometry?.type || '') ? { color: d.col, weight: d.lw || 2 }
+        : { stroke: d.lvis !== false, color: d.lcol || d.col, weight: d.lw || 2, fill: d.fvis !== false, fillColor: d.col, fillOpacity: d.op },
+      pointToLayer: (f, ll) => L.circleMarker(ll, { pane: 'dettaglio', radius: 5, stroke: d.lvis !== false, color: d.lcol || '#fff', weight: d.lw || 1.5, fillColor: d.col, fillOpacity: 0.95 }),
       onEachFeature: (f, l) => l.bindPopup(popupProps(d.nome, f.properties), { maxHeight: 320 })
     });
   }
@@ -109,7 +111,7 @@
     gj = normalizza(gj);
     const riproiettato = riproiettaSeServe(gj);
     if (!gj.features.length) throw new Error(`"${nome}" non contiene geometrie`);
-    const d = { id: o.id || 'imp' + Date.now() + '_' + (nImp++), nome, gj, col: o.col || PAL[IMP.length % PAL.length], op: o.op ?? 0.25, attivo: true };
+    const d = { id: o.id || 'imp' + Date.now() + '_' + (nImp++), nome, gj, col: o.col || PAL[IMP.length % PAL.length], op: o.op ?? 0.25, lvis: o.lvis, lcol: o.lcol, lw: o.lw, fvis: o.fvis, attivo: true };
     d.layer = layerImp(d).addTo(map);
     IMP.push(d);
     disegnaImp();
@@ -123,9 +125,9 @@
     box.innerHTML = IMP.length ? '' : '<div class="note">Nessun livello importato.</div>';
     IMP.forEach(d => {
       const row = document.createElement('div'); row.className = 'lyr imp';
-      row.innerHTML = `<label><input type="checkbox" ${d.attivo ? 'checked' : ''}><input type="color" value="${d.col}" title="Colore"><span class="nm">${esc(d.nome)} <small class="note">(${d.gj.features.length})</small></span></label>
+      row.innerHTML = `<label><input type="checkbox" ${d.attivo ? 'checked' : ''}><input type="color" value="${d.col}" title="Colore di riempimento"><span class="nm">${esc(d.nome)} <small class="note">(${d.gj.features.length})</small></span></label>
         <input class="op" type="range" min="0" max="1" step="0.05" value="${d.op}" title="Riempimento">
-        <button class="ib" data-a="zoom" title="Zoom sul livello">⤢</button><button class="ib" data-a="del" title="Rimuovi il livello">×</button>`;
+        <button class="ib" data-a="stile" title="Riempimento e contorni">✎</button><button class="ib" data-a="zoom" title="Zoom sul livello">⤢</button><button class="ib" data-a="del" title="Rimuovi il livello">×</button>`;
       row.querySelector('input[type=checkbox]').onchange = e => { d.attivo = e.target.checked; if (d.attivo) d.layer.addTo(map); else map.removeLayer(d.layer); };
       row.querySelector('input[type=color]').oninput = e => { d.col = e.target.value; ricrea(d); };
       row.querySelector('input[type=color]').onchange = () => salvaImp(d);
@@ -136,6 +138,24 @@
         map.removeLayer(d.layer); IMP.splice(IMP.indexOf(d), 1); togliImpDb(d.id); disegnaImp(); aggiornaFonti();
       };
       box.appendChild(row);
+      // riempimento e contorno del livello importato
+      const pn = document.createElement('div'); pn.className = 'stile'; pn.hidden = true; box.appendChild(pn);
+      row.querySelector('[data-a=stile]').onclick = () => {
+        pn.hidden = !pn.hidden; if (pn.hidden) return;
+        pn.innerHTML = `<label><input type="checkbox" data-k="fvis" ${d.fvis === false ? '' : 'checked'}> Riempimento</label>
+          <label>Colore di riempimento <input type="color" data-k="col" value="${d.col}"></label>
+          <label>Trasparenza del riempimento <input type="range" data-k="op" min="0" max="1" step="0.05" value="${d.op}"></label>
+          <label><input type="checkbox" data-k="lvis" ${d.lvis === false ? '' : 'checked'}> Contorno / linea</label>
+          <label>Colore del contorno <input type="color" data-k="lcol" value="${d.lcol || d.col}"></label>
+          <label>Spessore <input type="range" data-k="lw" min="0.5" max="6" step="0.5" value="${d.lw || 2}"></label>`;
+        pn.querySelectorAll('[data-k]').forEach(el => {
+          el.oninput = () => { d[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+            if (el.dataset.k === 'col') row.querySelector('input[type=color]').value = d.col;
+            if (el.dataset.k === 'op') row.querySelector('.op').value = d.op;
+            ricrea(d); };
+          el.onchange = () => salvaImp(d);
+        });
+      };
     });
   }
   function ricrea(d) { const vis = map.hasLayer(d.layer); map.removeLayer(d.layer); d.layer = layerImp(d); if (vis) d.layer.addTo(map); }
@@ -344,7 +364,7 @@
   $('#pAdsL').innerHTML = Object.keys(INFO).sort().map(k => `<option value="${esc(k)}">`).join('');
   $('#pSca').onchange = e => { $('#pScaXw').hidden = e.target.value !== 'x'; };
   // campi categoriali dei livelli con legenda, per mostrare in stampa solo le classi presenti nel riquadro
-  const CAMPO_LEG = { strati: 'strato', habitat: 'habcode', cartafor: 'categoria', usosuolo: 'clc_nome', cartafor_def: 'tipologia', usosuolo_def: 'uso_cod' };
+  const CAMPO_LEG = { strati: 'strato', habitat: 'habcode', cartafor: 'categoria', usosuolo: 'clc_nome', cartafor_def: 'tipologia', usosuolo_def: 'uso_cod', viabilita: 'classe' };
   let P = null;
 
   function zoomPerScala(scala, lat) {

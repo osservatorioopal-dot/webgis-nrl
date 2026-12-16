@@ -20,7 +20,7 @@
   };
   Object.keys(DEF).forEach(k => { if (!L_[k]) delete DEF[k]; });
   // campi con valori da scegliere da un elenco (valori presenti nel livello)
-  const CAMPI_ELENCO = { struttura: 1, tipologia: 1, attendib: 1, sito: 1, uso_cod: 1, uso_suolo: 1, fonte: 1, governo: 1, fisionom: 1, strato: 1, ruolo: 1, habcode: 1, categoria: 1, clc_nome: 1, clc_def: 1, tipologia_forestale: 1, comune: 1, sito_n2000: 1 };
+  const CAMPI_ELENCO = { struttura: 1, tipologia: 1, sito: 1, uso_cod: 1, uso_suolo: 1, governo: 1, fisionom: 1, strato: 1, ruolo: 1, habcode: 1, categoria: 1, clc_nome: 1, clc_def: 1, tipologia_forestale: 1, comune: 1, sito_n2000: 1 };
   const ORIG = {}; // copia dei dati originali (testo JSON), presa prima di sostituirli con una versione modificata
   const salvaOrig = id => { if (!(id in ORIG) && L_[id]) ORIG[id] = JSON.stringify(L_[id]); };
   Object.keys(DEF).forEach(salvaOrig);
@@ -335,7 +335,7 @@
      ============================================================ */
   // tutti i livelli scaricabili: definitivi (eventualmente modificati), importati, altri livelli del progetto
   const FILE_LIV = { punti: 'aree_di_saggio_rilevate', aree13: 'aree_di_saggio_r13m', transetti: 'transetti_LIS', strati: 'strati_forestali', habitat: 'habitat_natura2000',
-    siti: 'siti_natura2000_ZSC', zps: 'ZPS', cartafor: 'carta_forestale_regionale', usosuolo: 'uso_suolo_CTR', comuni: 'comuni' };
+    siti: 'siti_natura2000_ZSC', viabilita: 'viabilita_osm', zps: 'ZPS', cartafor: 'carta_forestale_regionale', usosuolo: 'uso_suolo_CTR', comuni: 'comuni' };
   function scaricabili() {
     const file = id => (DEF[id] ? DEF[id].file : FILE_LIV[id] || id) + (STATO[id] ? '_modificata' : '');
     return PROG().slice().reverse().map(d => ({ id: d.id, nome: d.nome + (STATO[d.id] ? ' (versione modificata)' : ''), file: file(d.id), fc: () => (E && E.v.id === d.id ? E.fc : L_[d.id]) }))
@@ -357,12 +357,19 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     return true;
   }
+  const ALTRI_FILE = [
+    ['Viabilità (OpenStreetMap)', 'dati/scarica/viabilita_osm_shp.zip', 'Shapefile UTM 33N, © contributori di OpenStreetMap (ODbL)'],
+    ['Carta altimetrica', 'dati/scarica/carta_altimetrica_geotiff.zip', 'GeoTIFF UTM 33N, 30 m: quota (m) e fasce di 100 m; statistiche per sito'],
+    ['Carta delle pendenze', 'dati/scarica/carta_pendenze_geotiff.zip', 'GeoTIFF UTM 33N, 30 m: pendenza (%) e classi; statistiche per sito']];
   function pannelloDownload() {
     const box = $('#tab-download'); if (!box) return;
     const ss = scaricabili();
     box.innerHTML = `<h3>Dati definitivi (file originali)</h3>
       <p class="note">Shapefile in UTM 33N (EPSG:32633), con la legenda dei nomi dei campi.</p>
       ${Object.entries(DEF).map(([id, d]) => `<div class="lyr"><span style="flex:1">${esc(d.nome)}</span><a class="btn sec" data-zip="${esc(d.zip)}" href="${esc(d.zip)}" download>Shapefile .zip</a></div>`).join('')}
+      <h3>Viabilità e morfologia</h3>
+      ${PUB ? '<p class="note">Questi file si scaricano dal sito pubblico del WebGIS. La viabilità si può comunque esportare qui sotto.</p>'
+        : ALTRI_FILE.map(([n, f, t]) => `<div class="lyr"><span style="flex:1">${esc(n)}<br><small class="note">${esc(t)}</small></span><a class="btn sec" href="${esc(f)}" download>.zip</a></div>`).join('')}
       <h3>Esporta un livello</h3>
       <p class="note">Esporta i dati come sono adesso nella mappa: comprese le modifiche fatte in questo browser e i livelli importati.</p>
       <label class="fl">Livello<select id="dlLiv">${ss.map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('')}</select></label>

@@ -122,9 +122,20 @@
     '3.2.3': '#8fbf3f', '3.2.4': '#a6e6c0', '3.3.1': '#f0e6c8', '3.3.2': '#b0b0b0', '3.3.3': '#d7c9a0', '5.1': '#80b3ff', '5.2.3': '#4d88cc' };
   const usdNome = k => (L_.usosuolo_def?.features.find(f => f.properties.uso_cod === k)?.properties.uso_suolo) || '';
   const coloreDef = (id, p) => id === 'cartafor_def' ? (CFD_COL[p.tipologia] || '#999') : (USD_COL[p.uso_cod] || '#999');
+  // indicatori NRL (Reg. UE 2024/1991) rilevati nell'AdS di riferimento del poligono (campi aggiunti da 57_indicatori_nrl.py)
+  const IND_NRL = [['f1_lmp_m3', 'F1 Legno morto in piedi', 'm³/ha', 2], ['f2_lmt_m3', 'F2 Legno morto a terra', 'm³/ha', 2], ['f3_diset', 'F3 Struttura disetanea'],
+    ['f4_conn', 'F4 Connettività forestale', '/100', 0], ['f5_c_tha', 'F5 Carbonio organico', 't C/ha', 2], ['f6_auto_pc', 'F6 Specie autoctone', '% G', 1], ['f7_n_spec', 'F7 Specie arboree', 'n.', 1]];
+  const popupInd = p => {
+    if (!p.ind_ads && !IND_NRL.some(([k]) => p[k] != null)) return '';
+    const v = ([k, , u, d]) => p[k] == null ? '–' : u ? fmt(p[k], Number.isInteger(+p[k]) ? 0 : d) + ' ' + u : String(p[k]);
+    return '<div style="margin-top:6px;border-top:1px solid #ddd;padding-top:4px"><b>Indicatori NRL</b> <span style="color:#666">– AdS ' + esc(p.ind_ads || '–') +
+      (p.ind_dist_m ? ', a ' + fmt(p.ind_dist_m, 0) + ' m' : '') + '</span>' +
+      (p.ind_metodo ? '<div style="color:#666;font-size:11px">' + esc(p.ind_metodo) + '</div>' : '') +
+      '<table style="font-size:12px;border-collapse:collapse;margin-top:2px">' + IND_NRL.map(r => `<tr><td style="color:#666;padding-right:8px">${esc(r[1])}</td><td>${esc(v(r))}</td></tr>`).join('') + '</table></div>';
+  };
   const popupDef = (id, p) => id === 'cartafor_def'
     ? tipPoly(p.tipologia + ' – ' + p.struttura, [['Codice', p.id], ['Sito', p.sito], ['Altezza media', p.alt_med_m != null ? fmt(p.alt_med_m, 1) + ' m' : ''], ['Copertura', p.cop_pct != null ? fmt(p.cop_pct, 0) + ' %' : ''],
-      ['Specie dominanti', p.spec_dom], ['Specie secondarie', p.spec_sec], ['Forma di governo', p.governo], ['AdS di riferimento', p.ads_rif], ['Controllo', p.controllo], ['Superficie', fmt(p.area_ha, 2) + ' ha']])
+      ['Specie dominanti', p.spec_dom], ['Specie secondarie', p.spec_sec], ['Forma di governo', p.governo], ['AdS di riferimento', p.ads_rif], ['Controllo', p.controllo], ['Superficie', fmt(p.area_ha, 2) + ' ha']]) + popupInd(p)
     : tipPoly(p.uso_cod + ' ' + p.uso_suolo, [['Codice', p.id], ['Sito', p.sito + (p.sito_nome ? ' – ' + p.sito_nome : '')], ['Da verificare', p.da_verif == null ? '' : +p.da_verif ? 'sì' : 'no'],
       ['Criterio', p.criterio], ['Fisionomia', p.fisionom], ['Altezza CHM media', p.chm_med_m != null ? fmt(p.chm_med_m, 1) + ' m' : ''], ['Modifica', p.mod_v4], ['Superficie', fmt(p.area_ha, 2) + ' ha']]);
   const layerDef = id => o => L.geoJSON(L_[id], { pane: 'poligoni', style: f => ({ color: id === 'cartafor_def' ? '#1d3b1d' : '#555', weight: 0.5, fillColor: coloreDef(id, f.properties), fillOpacity: o }),

@@ -123,6 +123,12 @@
   const usdNome = k => (L_.usosuolo_def?.features.find(f => f.properties.uso_cod === k)?.properties.uso_suolo) || '';
   const coloreDef = (id, p) => id === 'cartafor_def' ? (CFD_COL[p.tipologia] || '#999') : (USD_COL[p.uso_cod] || '#999');
   // indicatori NRL (Reg. UE 2024/1991) rilevati nell'AdS di riferimento del poligono (campi aggiunti da 57_indicatori_nrl.py)
+  // indice ELITE di condizione (campi aggiunti da 58_indice_elite_poligoni.py): classi come nella Tav. 13 della cartografia definitiva
+  const ELITE_COL = { scarsa: '#d7301f', moderata: '#fdae61', buona: '#1a9850' };
+  const ELITE_LBL = { scarsa: 'Scarsa (0 – 0,33)', moderata: 'Moderata (0,33 – 0,67)', buona: 'Buona (0,67 – 1)' };
+  const layerElite = o => L.geoJSON(L_.cartafor_def, { pane: 'poligoni', filter: f => f.properties.elite_cl != null,
+    style: f => ({ color: '#4d4d4d', weight: 0.4, fillColor: ELITE_COL[f.properties.elite_cl] || '#999', fillOpacity: o }),
+    onEachFeature: (f, l) => l.bindPopup(() => popupDef('cartafor_def', f.properties), { maxHeight: 340 }) });
   const IND_NRL = [['f1_lmp_m3', 'F1 Legno morto in piedi', 'm³/ha', 2], ['f2_lmt_m3', 'F2 Legno morto a terra', 'm³/ha', 2], ['f3_diset', 'F3 Struttura disetanea'],
     ['f4_conn', 'F4 Connettività forestale', '/100', 0], ['f5_c_tha', 'F5 Carbonio organico', 't C/ha', 2], ['f6_auto_pc', 'F6 Specie autoctone', '% G', 1], ['f7_n_spec', 'F7 Specie arboree', 'n.', 1]];
   const popupInd = p => {
@@ -131,7 +137,9 @@
     return '<div style="margin-top:6px;border-top:1px solid #ddd;padding-top:4px"><b>Indicatori NRL</b> <span style="color:#666">– AdS ' + esc(p.ind_ads || '–') +
       (p.ind_dist_m ? ', a ' + fmt(p.ind_dist_m, 0) + ' m' : '') + '</span>' +
       (p.ind_metodo ? '<div style="color:#666;font-size:11px">' + esc(p.ind_metodo) + '</div>' : '') +
-      '<table style="font-size:12px;border-collapse:collapse;margin-top:2px">' + IND_NRL.map(r => `<tr><td style="color:#666;padding-right:8px">${esc(r[1])}</td><td>${esc(v(r))}</td></tr>`).join('') + '</table></div>';
+      '<table style="font-size:12px;border-collapse:collapse;margin-top:2px">' + IND_NRL.map(r => `<tr><td style="color:#666;padding-right:8px">${esc(r[1])}</td><td>${esc(v(r))}</td></tr>`).join('') + '</table>' +
+      (p.elite_idx != null ? `<div style="margin-top:4px"><b>Indice ELITE</b> ${fmt(p.elite_idx, 2)} <span style="display:inline-block;padding:0 6px;border-radius:3px;color:#fff;background:${ELITE_COL[p.elite_cl] || '#999'}">${esc(p.elite_cl || '')}</span>` +
+        `<div style="color:#666;font-size:11px">0 = degradato, 1 = come le AdS meglio conservate della stessa formazione; aggregazione additiva ${fmt(p.elite_add, 2)}, pesi Kangas ${fmt(p.elite_kan, 2)}</div></div>` : '') + '</div>';
   };
   const popupDef = (id, p) => id === 'cartafor_def'
     ? tipPoly(p.tipologia + ' – ' + p.struttura, [['Codice', p.id], ['Sito', p.sito], ['Altezza media', p.alt_med_m != null ? fmt(p.alt_med_m, 1) + ' m' : ''], ['Copertura', p.cop_pct != null ? fmt(p.cop_pct, 0) + ' %' : ''],
@@ -175,6 +183,7 @@
         onEachFeature: (f, l) => l.bindPopup(tipPoly(f.properties.clc_def + ' ' + f.properties.clc_nome, [['Superficie', fmt(f.properties.area_ha, 2) + ' ha'], ['Sito', f.properties.codice]])) }) },
     ...(L_.usosuolo_def ? [{ id: 'usosuolo_def', nome: 'Uso del suolo definitivo (fotointerpretazione)', on: false, col: '#c08a00', leg: USD_COL, op: 0.55, legLbl: k => k + ' ' + usdNome(k), layer: layerDef('usosuolo_def') }] : []),
     ...(L_.cartafor_def ? [{ id: 'cartafor_def', nome: 'Carta forestale definitiva', on: false, col: '#1b5e20', leg: CFD_COL, op: 0.6, layer: layerDef('cartafor_def') }] : []),
+    ...(L_.cartafor_def && L_.cartafor_def.features.some(f => f.properties.elite_cl != null) ? [{ id: 'elite_def', nome: 'Indice ELITE di condizione', on: false, col: '#d7301f', leg: ELITE_COL, legLbl: k => ELITE_LBL[k] || k, op: 0.65, layer: layerElite }] : []),
     ...(L_.viabilita ? [{ id: 'viabilita', nome: 'Viabilità (OpenStreetMap)', on: false, col: '#a6611a', leg: VIA_COL, legLbl: k => k.slice(2), layer: layerVia }] : []),
     { id: 'comuni', nome: 'Comuni interessati', on: false, col: '#555',
       layer: () => L.geoJSON(L_.comuni, { pane: 'poligoni', style: { color: '#444', weight: 1, dashArray: '2 4', fill: false },
@@ -607,7 +616,8 @@
   window.NRL = {
     map, L_, R, LIV, ON, INFO, SCHEDE, STRATI, STATO_COL, STATO_LBL, PUB, esc, fmt, apriScheda, visibilitaZoom, coloreDef, popupDef,
     // ridisegna un livello del progetto dopo che i suoi dati (L_[id]) sono stati sostituiti, conservando acceso/spento
-    ricostruisci: id => { const d = LIV.find(x => x.id === id); if (!d) return; const att = ON[id] ? ON[id].attivo : d.on; costruisciLivello(d); ON[id].attivo = att; visibilitaZoom(); if (id === 'punti') { applicaTema(); aggiornaEtichette(); } },
+    ricostruisci: id => { const d = LIV.find(x => x.id === id); if (!d) return; const att = ON[id] ? ON[id].attivo : d.on; costruisciLivello(d); ON[id].attivo = att; visibilitaZoom(); if (id === 'punti') { applicaTema(); aggiornaEtichette(); }
+      if (id === 'cartafor_def') window.NRL.ricostruisci('elite_def'); },
     // stile (personalizzato) di un elemento di un livello del progetto, per l'editor
     spuntaLivello: (id, v) => { const c = document.querySelector(`#layerList .lyr[data-id="${id}"] input[type=checkbox]`); if (c) c.checked = !!v; },
     stileDi: (id, f) => { const o = ON[id]; return o && o.layer.options && typeof o.layer.options.style === 'function' ? o.layer.options.style(f) : null; },
